@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,11 +65,10 @@ fun formatCountdown(seconds: Long): String {
 private enum class ActiveMeter { NONE, BRIGHTNESS, VOLUME }
 
 /**
- * Zero-obstruction Fullscreen Cinema HUD.
- * - Completely hidden while watching video (no persistent pill blocking the frame).
- * - Fades in automatically ONLY when YouTube's player controls are tapped visible,
- *   and fades out automatically alongside them (or after 4s of inactivity).
- * - Left/right vertical edge swipes adjust Brightness & Volume anytime with a temporary glass meter.
+ * Ultra-slim, single-pill Liquid-Glass Fullscreen Cinema HUD.
+ * - Completely hidden while watching video; fades in only when YouTube controls appear.
+ * - Single seamless translucent hairline bar (no nested boxes, no overlap with YouTube top-right icons).
+ * - Left/right edge vertical swipe strips adjust Brightness & Volume anytime.
  */
 @Composable
 fun FullscreenCinemaOverlay(
@@ -95,7 +93,6 @@ fun FullscreenCinemaOverlay(
     var activeMeter by remember { mutableStateOf(ActiveMeter.NONE) }
     var meterTick by remember { mutableIntStateOf(0) }
 
-    // Sync HUD visibility strictly with YouTube's fullscreen controls (and auto-hide after 4s)
     LaunchedEffect(playerControlsVisible) {
         hudVisible = playerControlsVisible
     }
@@ -123,7 +120,7 @@ fun FullscreenCinemaOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .width(46.dp)
+                .width(44.dp)
                 .fillMaxHeight(0.62f)
                 .pointerInput(brightness) {
                     var current = brightness
@@ -148,7 +145,7 @@ fun FullscreenCinemaOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .width(46.dp)
+                .width(44.dp)
                 .fillMaxHeight(0.62f)
                 .pointerInput(volume) {
                     var current = volume
@@ -169,14 +166,14 @@ fun FullscreenCinemaOverlay(
                 }
         )
 
-        // Floating vertical Liquid-Glass meter for Brightness (left)
+        // Floating vertical meter for Brightness (left)
         AnimatedVisibility(
             visible = activeMeter == ActiveMeter.BRIGHTNESS,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 24.dp)
+                .padding(start = 20.dp)
         ) {
             VerticalGlassMeter(
                 icon = VeloIcons.Brightness,
@@ -186,14 +183,14 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Floating vertical Liquid-Glass meter for Volume (right)
+        // Floating vertical meter for Volume (right)
         AnimatedVisibility(
             visible = activeMeter == ActiveMeter.VOLUME,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 24.dp)
+                .padding(end = 20.dp)
         ) {
             VerticalGlassMeter(
                 icon = VeloIcons.Volume,
@@ -203,7 +200,7 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Top-left Liquid-Glass Cinema Toolbar (appears ONLY when controls are active, auto-hides completely)
+        // Slim single-pill top-left Cinema HUD (generous right margin keeps Autoplay/CC/Settings untouched)
         val timerBadge = when {
             sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết video"
             sleepTimerOption != SleepTimerOption.OFF && sleepRemainingSec > 0 -> formatCountdown(sleepRemainingSec)
@@ -216,21 +213,20 @@ fun FullscreenCinemaOverlay(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(top = 12.dp, start = 12.dp, end = 148.dp)
+                .padding(top = 10.dp, start = 12.dp, end = 188.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xDC0B0B12),
-                border = BorderStroke(1.dp, Color(0x38FFFFFF))
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xBA090910),
+                border = BorderStroke(0.8.dp, Color(0x28FFFFFF))
             ) {
                 Row(
                     modifier = Modifier
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HudStepperCapsule(
+                    InlineStepper(
                         icon = VeloIcons.Brightness,
                         iconTint = VeloColors.AmberWarn,
                         valueText = "${(brightness * 100f).roundToInt()}%",
@@ -250,7 +246,9 @@ fun FullscreenCinemaOverlay(
                         }
                     )
 
-                    HudStepperCapsule(
+                    HudDivider()
+
+                    InlineStepper(
                         icon = VeloIcons.Volume,
                         iconTint = VeloColors.RoseHighlight,
                         valueText = "${(volume * 100f).roundToInt()}%",
@@ -270,30 +268,36 @@ fun FullscreenCinemaOverlay(
                         }
                     )
 
-                    HudChipButton(
+                    HudDivider()
+
+                    InlineHudToggle(
                         icon = VeloIcons.Quality,
                         label = videoQuality.label,
-                        active = videoQuality != VideoQuality.AUTO,
+                        tint = if (videoQuality != VideoQuality.AUTO) VeloColors.RoseHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleQuality()
                             interactionTick++
                         }
                     )
 
-                    HudChipButton(
+                    HudDivider()
+
+                    InlineHudToggle(
                         icon = VeloIcons.AspectRatio,
                         label = aspectRatioMode.label,
-                        active = aspectRatioMode != AspectRatioMode.FIT,
+                        tint = if (aspectRatioMode != AspectRatioMode.FIT) VeloColors.RoseHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleAspectRatio()
                             interactionTick++
                         }
                     )
 
-                    HudChipButton(
+                    HudDivider()
+
+                    InlineHudToggle(
                         icon = VeloIcons.Timer,
                         label = timerBadge ?: "Hẹn giờ",
-                        active = sleepTimerOption != SleepTimerOption.OFF,
+                        tint = if (sleepTimerOption != SleepTimerOption.OFF) VeloColors.AmberWarn else VeloColors.TextPrimary,
                         onClick = {
                             onCycleSleepTimer()
                             interactionTick++
@@ -306,7 +310,18 @@ fun FullscreenCinemaOverlay(
 }
 
 @Composable
-private fun HudStepperCapsule(
+private fun HudDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 3.dp)
+            .width(1.dp)
+            .height(16.dp)
+            .background(Color(0x22FFFFFF))
+    )
+}
+
+@Composable
+private fun InlineStepper(
     icon: ImageVector,
     iconTint: Color,
     valueText: String,
@@ -315,98 +330,81 @@ private fun HudStepperCapsule(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0x18FFFFFF),
-        border = BorderStroke(1.dp, Color(0x22FFFFFF))
+    Row(
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onDecrement)
+                .semantics { contentDescription = decrementDesc },
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onDecrement)
-                    .semantics { contentDescription = decrementDesc },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = VeloIcons.Minus,
-                    contentDescription = null,
-                    tint = VeloColors.TextPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
             Icon(
-                imageVector = icon,
+                imageVector = VeloIcons.Minus,
                 contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp)
+                tint = VeloColors.TextSecondary,
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelMedium,
-                color = VeloColors.TextPrimary
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.labelSmall,
+            color = VeloColors.TextPrimary
+        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onIncrement)
+                .semantics { contentDescription = incrementDesc },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = VeloIcons.Plus,
+                contentDescription = null,
+                tint = VeloColors.TextSecondary,
+                modifier = Modifier.size(14.dp)
             )
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onIncrement)
-                    .semantics { contentDescription = incrementDesc },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = VeloIcons.Plus,
-                    contentDescription = null,
-                    tint = VeloColors.TextPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun HudChipButton(
+private fun InlineHudToggle(
     icon: ImageVector,
     label: String,
-    active: Boolean,
+    tint: Color,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (active) VeloColors.CrimsonAccent else Color(0x18FFFFFF),
-        border = BorderStroke(
-            1.dp,
-            if (active) VeloColors.RoseHighlight else Color(0x22FFFFFF)
-        ),
+    Row(
         modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(34.dp)
+            .clip(RoundedCornerShape(999.dp))
             .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (active) Color.White else VeloColors.TextPrimary,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (active) Color.White else VeloColors.TextPrimary
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint
+        )
     }
 }
 
@@ -419,25 +417,25 @@ private fun VerticalGlassMeter(
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Color(0xD90A0A12),
-        border = BorderStroke(1.dp, Color(0x36FFFFFF))
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xCC090910),
+        border = BorderStroke(0.8.dp, Color(0x2EFFFFFF))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = accentColor,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Box(
                 modifier = Modifier
-                    .width(8.dp)
-                    .height(104.dp)
+                    .width(6.dp)
+                    .height(96.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color(0x28FFFFFF)),
                 contentAlignment = Alignment.BottomCenter
