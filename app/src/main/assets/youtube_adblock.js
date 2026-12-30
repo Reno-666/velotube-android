@@ -335,15 +335,49 @@
     } catch (_) {}
   }
 
+  var observedControlsEl = null;
+  var controlsObserver = null;
+  var lastControlsVisible = null;
+
+  function checkAndSyncControlsVisibility() {
+    try {
+      if (!window.VeloBridge || typeof window.VeloBridge.onControlsVisibilityChanged !== 'function') return;
+      var overlay = document.querySelector('#player-control-overlay');
+      var player = document.querySelector('#movie_player, .html5-video-player');
+      var visible = false;
+      if (overlay) {
+        visible = overlay.classList.contains('fadein');
+      } else if (player) {
+        visible = !player.classList.contains('ytp-autohide') && !player.classList.contains('ytp-autohide-active');
+      }
+      if (visible !== lastControlsVisible) {
+        lastControlsVisible = visible;
+        window.VeloBridge.onControlsVisibilityChanged(visible);
+      }
+    } catch (_) {}
+  }
+
   function attachPlayerObserver() {
     var player = document.querySelector('#movie_player, .html5-video-player');
-    if (!player || player === observedPlayerEl) return;
-    if (playerClassObserver) playerClassObserver.disconnect();
-    observedPlayerEl = player;
-    playerClassObserver = new MutationObserver(function () {
-      enforcePlayerState();
-    });
-    playerClassObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+    if (player && player !== observedPlayerEl) {
+      if (playerClassObserver) playerClassObserver.disconnect();
+      observedPlayerEl = player;
+      playerClassObserver = new MutationObserver(function () {
+        enforcePlayerState();
+        checkAndSyncControlsVisibility();
+      });
+      playerClassObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+    }
+    var overlay = document.querySelector('#player-control-overlay');
+    if (overlay && overlay !== observedControlsEl) {
+      if (controlsObserver) controlsObserver.disconnect();
+      observedControlsEl = overlay;
+      controlsObserver = new MutationObserver(function () {
+        checkAndSyncControlsVisibility();
+      });
+      controlsObserver.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    }
+    checkAndSyncControlsVisibility();
   }
 
   window.__velotubeUpdateCfg = function (adBlock, backgroundPlay, speed) {
@@ -399,6 +433,12 @@
     enforcePlayerState();
     syncMediaStateToNative();
   });
+
+  document.addEventListener('touchend', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#movie_player, .html5-video-player, #player-control-overlay')) {
+      setTimeout(attachPlayerObserver, 80);
+    }
+  }, { passive: true, capture: true });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {

@@ -65,14 +65,15 @@ fun formatCountdown(seconds: Long): String {
 private enum class ActiveMeter { NONE, BRIGHTNESS, VOLUME }
 
 /**
- * Unobtrusive Liquid-Glass Cinema HUD overlaid on HTML5 Fullscreen video.
- * - Left edge vertical swipe adjusts screen brightness; right edge adjusts media volume.
- * - Top-left collapsible glass toolbar provides 1-tap buttons for Brightness (-/+),
- *   Volume (-/+), Aspect Ratio (Vừa khung / Lấp đầy / Kéo giãn), Sleep Timer, and PiP
- *   without stealing center play/pause/seek or top-right YouTube controls.
+ * Zero-obstruction Fullscreen Cinema HUD.
+ * - Completely hidden while watching video (no persistent pill blocking the frame).
+ * - Fades in automatically ONLY when YouTube's player controls are tapped visible,
+ *   and fades out automatically alongside them (or after 4s of inactivity).
+ * - Left/right vertical edge swipes adjust Brightness & Volume anytime with a temporary glass meter.
  */
 @Composable
 fun FullscreenCinemaOverlay(
+    playerControlsVisible: Boolean,
     brightness: Float,
     volume: Float,
     aspectRatioMode: AspectRatioMode,
@@ -84,26 +85,28 @@ fun FullscreenCinemaOverlay(
     onAdjustVolume: (Int) -> Unit,
     onCycleAspectRatio: () -> Unit,
     onCycleSleepTimer: () -> Unit,
-    onEnterPip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var toolbarExpanded by remember { mutableStateOf(false) }
+    var hudVisible by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var activeMeter by remember { mutableStateOf(ActiveMeter.NONE) }
     var meterTick by remember { mutableIntStateOf(0) }
 
-    // Auto-collapse toolbar after 5 seconds of inactivity so video stays clean
-    LaunchedEffect(toolbarExpanded, interactionTick) {
-        if (toolbarExpanded) {
-            delay(5_000L)
-            toolbarExpanded = false
+    // Sync HUD visibility strictly with YouTube's fullscreen controls (and auto-hide after 4s)
+    LaunchedEffect(playerControlsVisible) {
+        hudVisible = playerControlsVisible
+    }
+
+    LaunchedEffect(hudVisible, interactionTick) {
+        if (hudVisible) {
+            delay(4_000L)
+            hudVisible = false
         }
     }
 
-    // Auto-hide floating brightness/volume meter after 1.3s
     LaunchedEffect(activeMeter, meterTick) {
         if (activeMeter != ActiveMeter.NONE) {
-            delay(1_300L)
+            delay(1_200L)
             activeMeter = ActiveMeter.NONE
         }
     }
@@ -197,157 +200,92 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Top-left Liquid-Glass Cinema Toolbar (empty quadrant on YouTube fullscreen)
+        // Top-left Liquid-Glass Cinema Toolbar (appears ONLY when controls are active, auto-hides completely)
         val timerBadge = when {
             sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết video"
             sleepTimerOption != SleepTimerOption.OFF && sleepRemainingSec > 0 -> formatCountdown(sleepRemainingSec)
             else -> null
         }
 
-        Box(
+        AnimatedVisibility(
+            visible = hudVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(top = 12.dp, start = 12.dp, end = 148.dp)
         ) {
-            if (!toolbarExpanded) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xA60B0B12),
-                    border = BorderStroke(1.dp, Color(0x38FFFFFF)),
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xDC0B0B12),
+                border = BorderStroke(1.dp, Color(0x38FFFFFF))
+            ) {
+                Row(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Button) {
-                            toolbarExpanded = true
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HudStepperCapsule(
+                        icon = VeloIcons.Brightness,
+                        iconTint = VeloColors.AmberWarn,
+                        valueText = "${(brightness * 100f).roundToInt()}%",
+                        decrementDesc = "Giảm độ sáng",
+                        incrementDesc = "Tăng độ sáng",
+                        onDecrement = {
+                            onAdjustBrightness(-0.1f)
+                            activeMeter = ActiveMeter.BRIGHTNESS
+                            meterTick++
+                            interactionTick++
+                        },
+                        onIncrement = {
+                            onAdjustBrightness(0.1f)
+                            activeMeter = ActiveMeter.BRIGHTNESS
+                            meterTick++
                             interactionTick++
                         }
-                        .semantics { contentDescription = "Mở thanh công cụ phát" }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Sliders,
-                            contentDescription = null,
-                            tint = VeloColors.RoseHighlight,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = timerBadge ?: aspectRatioMode.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VeloColors.TextPrimary
-                        )
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xDE0B0B12),
-                    border = BorderStroke(1.dp, Color(0x38FFFFFF)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Brightness stepper
-                        HudStepperCapsule(
-                            icon = VeloIcons.Brightness,
-                            iconTint = VeloColors.AmberWarn,
-                            valueText = "${(brightness * 100f).roundToInt()}%",
-                            decrementDesc = "Giảm độ sáng",
-                            incrementDesc = "Tăng độ sáng",
-                            onDecrement = {
-                                onAdjustBrightness(-0.1f)
-                                activeMeter = ActiveMeter.BRIGHTNESS
-                                meterTick++
-                                interactionTick++
-                            },
-                            onIncrement = {
-                                onAdjustBrightness(0.1f)
-                                activeMeter = ActiveMeter.BRIGHTNESS
-                                meterTick++
-                                interactionTick++
-                            }
-                        )
+                    )
 
-                        // Volume stepper
-                        HudStepperCapsule(
-                            icon = VeloIcons.Volume,
-                            iconTint = VeloColors.RoseHighlight,
-                            valueText = "${(volume * 100f).roundToInt()}%",
-                            decrementDesc = "Giảm âm lượng",
-                            incrementDesc = "Tăng âm lượng",
-                            onDecrement = {
-                                onAdjustVolume(-1)
-                                activeMeter = ActiveMeter.VOLUME
-                                meterTick++
-                                interactionTick++
-                            },
-                            onIncrement = {
-                                onAdjustVolume(1)
-                                activeMeter = ActiveMeter.VOLUME
-                                meterTick++
-                                interactionTick++
-                            }
-                        )
-
-                        // Aspect ratio cycle button
-                        HudChipButton(
-                            icon = VeloIcons.AspectRatio,
-                            label = aspectRatioMode.label,
-                            active = aspectRatioMode != AspectRatioMode.FIT,
-                            onClick = {
-                                onCycleAspectRatio()
-                                interactionTick++
-                            }
-                        )
-
-                        // Sleep timer cycle button
-                        HudChipButton(
-                            icon = VeloIcons.Timer,
-                            label = timerBadge ?: "Hẹn giờ",
-                            active = sleepTimerOption != SleepTimerOption.OFF,
-                            onClick = {
-                                onCycleSleepTimer()
-                                interactionTick++
-                            }
-                        )
-
-                        // PiP quick button
-                        HudChipButton(
-                            icon = VeloIcons.Pip,
-                            label = "PiP",
-                            active = false,
-                            onClick = {
-                                toolbarExpanded = false
-                                onEnterPip()
-                            }
-                        )
-
-                        // Collapse HUD
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x1FFFFFFF))
-                                .clickable(role = Role.Button) { toolbarExpanded = false }
-                                .semantics { contentDescription = "Thu gọn thanh công cụ" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Close,
-                                contentDescription = null,
-                                tint = VeloColors.TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    HudStepperCapsule(
+                        icon = VeloIcons.Volume,
+                        iconTint = VeloColors.RoseHighlight,
+                        valueText = "${(volume * 100f).roundToInt()}%",
+                        decrementDesc = "Giảm âm lượng",
+                        incrementDesc = "Tăng âm lượng",
+                        onDecrement = {
+                            onAdjustVolume(-1)
+                            activeMeter = ActiveMeter.VOLUME
+                            meterTick++
+                            interactionTick++
+                        },
+                        onIncrement = {
+                            onAdjustVolume(1)
+                            activeMeter = ActiveMeter.VOLUME
+                            meterTick++
+                            interactionTick++
                         }
-                    }
+                    )
+
+                    HudChipButton(
+                        icon = VeloIcons.AspectRatio,
+                        label = aspectRatioMode.label,
+                        active = aspectRatioMode != AspectRatioMode.FIT,
+                        onClick = {
+                            onCycleAspectRatio()
+                            interactionTick++
+                        }
+                    )
+
+                    HudChipButton(
+                        icon = VeloIcons.Timer,
+                        label = timerBadge ?: "Hẹn giờ",
+                        active = sleepTimerOption != SleepTimerOption.OFF,
+                        onClick = {
+                            onCycleSleepTimer()
+                            interactionTick++
+                        }
+                    )
                 }
             }
         }

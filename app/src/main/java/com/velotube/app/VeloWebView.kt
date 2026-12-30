@@ -36,7 +36,8 @@ data class MediaPlaybackState(
 class VeloJsBridge(
     private val onJsAdBlockedCallback: (Int) -> Unit,
     private val onMediaStateCallback: (MediaPlaybackState) -> Unit,
-    private val onVideoEndedCallback: () -> Unit
+    private val onVideoEndedCallback: () -> Unit,
+    private val onControlsVisibilityCallback: (Boolean) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -64,6 +65,11 @@ class VeloJsBridge(
     @JavascriptInterface
     fun onVideoEnded() {
         mainHandler.post { onVideoEndedCallback() }
+    }
+
+    @JavascriptInterface
+    fun onControlsVisibilityChanged(visible: Boolean) {
+        mainHandler.post { onControlsVisibilityCallback(visible) }
     }
 }
 
@@ -160,6 +166,7 @@ class VeloWebView(context: Context) : WebView(context) {
         onAdBlocked: (Int) -> Unit,
         onMediaStateChanged: (MediaPlaybackState) -> Unit,
         onVideoEnded: () -> Unit,
+        onControlsVisibilityChanged: (Boolean) -> Unit,
         onProgressChanged: (Int) -> Unit,
         onNavigationStateChanged: (canGoBack: Boolean, url: String) -> Unit,
         onMainFrameError: (String?) -> Unit,
@@ -197,7 +204,7 @@ class VeloWebView(context: Context) : WebView(context) {
         cookies.setAcceptThirdPartyCookies(this, true)
 
         addJavascriptInterface(
-            VeloJsBridge(onAdBlocked, onMediaStateChanged, onVideoEnded),
+            VeloJsBridge(onAdBlocked, onMediaStateChanged, onVideoEnded, onControlsVisibilityChanged),
             "VeloBridge"
         )
 
@@ -354,10 +361,6 @@ class VeloWebView(context: Context) : WebView(context) {
             "window.__velotubeSetAspectRatio && window.__velotubeSetAspectRatio(${JSONObject.quote(mode.jsValue)}, $isFullscreen);",
             null
         )
-    }
-
-    fun setPipVisualMode(inPip: Boolean) {
-        evaluateJavascript("window.__velotubeSetPipMode && window.__velotubeSetPipMode($inPip);", null)
     }
 
     fun togglePlayback() {

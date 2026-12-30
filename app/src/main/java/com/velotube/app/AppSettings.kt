@@ -65,7 +65,6 @@ data class VeloSettings(
     val hideShorts: Boolean = false,
     val hideBanners: Boolean = true,
     val backgroundPlay: Boolean = true,
-    val autoPipOnLeave: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
     val lastFilterUpdateMs: Long = 0L
@@ -87,7 +86,6 @@ class SettingsStore(context: Context) {
             hideShorts = prefs.getBoolean("hide_shorts_v2", false),
             hideBanners = prefs.getBoolean("hide_banners", true),
             backgroundPlay = prefs.getBoolean("bg_play", true),
-            autoPipOnLeave = prefs.getBoolean("auto_pip", false),
             playbackSpeed = prefs.getFloat("speed", 1.0f).coerceIn(0.25f, 3.0f),
             aspectRatioMode = aspect,
             lastFilterUpdateMs = prefs.getLong("last_filter_update", 0L)
@@ -102,7 +100,6 @@ class SettingsStore(context: Context) {
             .putBoolean("hide_shorts_v2", settings.hideShorts)
             .putBoolean("hide_banners", settings.hideBanners)
             .putBoolean("bg_play", settings.backgroundPlay)
-            .putBoolean("auto_pip", settings.autoPipOnLeave)
             .putFloat("speed", settings.playbackSpeed)
             .putString("aspect_ratio", settings.aspectRatioMode.name)
             .putLong("last_filter_update", settings.lastFilterUpdateMs)

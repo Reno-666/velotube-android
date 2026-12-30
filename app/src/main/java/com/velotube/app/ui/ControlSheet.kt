@@ -71,7 +71,7 @@ fun formatSpeed(speed: Float): String {
 
 /**
  * Single unified Liquid-Glass bottom navigation & control dock (100% Vietnamese).
- * Shows: Trang chủ • Shorts • Đăng ký • Bạn • Khiên (swaps Shorts -> PiP when Hide Shorts is on).
+ * Shows: Trang chủ • Shorts • Đăng ký • Bạn • Khiên (hides Shorts tab when Hide Shorts is on).
  */
 @Composable
 fun GlassBottomDock(
@@ -81,7 +81,6 @@ fun GlassBottomDock(
     sleepTimerOption: SleepTimerOption,
     sleepRemainingSec: Long,
     onSelectTab: (NavTab) -> Unit,
-    onPipClick: () -> Unit,
     onControlsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -150,17 +149,6 @@ fun GlassBottomDock(
                 onClick = { onSelectTab(NavTab.YOU) },
                 modifier = Modifier.weight(1f)
             )
-            if (settings.hideShorts) {
-                DockActionItem(
-                    icon = VeloIcons.Pip,
-                    label = "PiP",
-                    enabled = true,
-                    active = false,
-                    activeColor = VeloColors.RoseHighlight,
-                    onClick = onPipClick,
-                    modifier = Modifier.weight(1f)
-                )
-            }
             val shieldLabel = when {
                 sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết video"
                 sleepTimerOption != SleepTimerOption.OFF && sleepRemainingSec > 0 -> formatCountdown(sleepRemainingSec)
@@ -247,7 +235,6 @@ fun VeloControlSheet(
     onUpdateSettings: (VeloSettings) -> Unit,
     onSelectSleepTimer: (SleepTimerOption) -> Unit,
     onRefreshFilters: () -> Unit,
-    onEnterPip: () -> Unit,
     onReloadPage: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -469,8 +456,8 @@ fun VeloControlSheet(
                 )
             }
 
-            // Section 5: Phát nhạc & Cửa sổ
-            SheetSectionCard(title = "Phát nhạc & cửa sổ") {
+            // Section 5: Phát nhạc nền
+            SheetSectionCard(title = "Phát nhạc nền") {
                 SettingToggleRow(
                     icon = VeloIcons.Headphones,
                     iconTint = VeloColors.RoseHighlight,
@@ -480,63 +467,26 @@ fun VeloControlSheet(
                     onCheckedChange = { onUpdateSettings(settings.copy(backgroundPlay = it)) }
                 )
                 HorizontalDivider(color = VeloColors.GlassBorder)
-                SettingToggleRow(
-                    icon = VeloIcons.Pip,
-                    iconTint = VeloColors.TextSecondary,
-                    title = "Tự động thu nhỏ (PiP)",
-                    subtitle = "Tự mở cửa sổ nổi khi thoát ra màn hình chính lúc đang phát",
-                    checked = settings.autoPipOnLeave,
-                    onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnLeave = it)) }
-                )
-                HorizontalDivider(color = VeloColors.GlassBorder)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onReloadPage()
+                    },
+                    border = BorderStroke(1.dp, VeloColors.GlassBorder),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            onDismiss()
-                            onEnterPip()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = VeloColors.CrimsonAccent,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Pip,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Thu nhỏ PiP")
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onReloadPage()
-                        },
-                        border = BorderStroke(1.dp, VeloColors.GlassBorder),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Refresh,
-                            contentDescription = null,
-                            tint = VeloColors.TextPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tải lại", color = VeloColors.TextPrimary)
-                    }
+                    Icon(
+                        imageVector = VeloIcons.Refresh,
+                        contentDescription = null,
+                        tint = VeloColors.TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Tải lại trang", color = VeloColors.TextPrimary)
                 }
             }
         }

@@ -1,9 +1,6 @@
 package com.velotube.app
 
 import android.Manifest
-import android.app.PendingIntent
-import android.app.PictureInPictureParams
-import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,14 +9,12 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -87,13 +82,13 @@ class MainActivity : ComponentActivity() {
     private var activeTab by mutableStateOf<NavTab?>(NavTab.HOME)
     private var blockedCount by mutableIntStateOf(0)
     private var loadedRulesCount by mutableIntStateOf(0)
-    private var isInPip by mutableStateOf(false)
     private var showControlSheet by mutableStateOf(false)
     private var isRefreshingFilters by mutableStateOf(false)
     private var filterStatusMessage by mutableStateOf<String?>(null)
     private var mainFrameError by mutableStateOf<String?>(null)
 
     // Fullscreen Cinema HUD & Sleep Timer state
+    private var playerControlsVisible by mutableStateOf(false)
     private var screenBrightness by mutableFloatStateOf(0.5f)
     private var mediaVolume by mutableFloatStateOf(0.5f)
     private var sleepTimerOption by mutableStateOf(SleepTimerOption.OFF)
@@ -156,7 +151,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             VeloTubeTheme {
                 val isFullscreen = fullscreenView != null
-                val hideChrome = isFullscreen || isInPip
 
                 Box(
                     modifier = Modifier
@@ -167,12 +161,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (hideChrome) Modifier
+                                if (isFullscreen) Modifier
                                 else Modifier.windowInsetsPadding(WindowInsets.statusBars)
                             )
                     ) {
                         AnimatedVisibility(
-                            visible = !hideChrome && loadProgress in 1..99,
+                            visible = !isFullscreen && loadProgress in 1..99,
                             enter = fadeIn(),
                             exit = fadeOut()
                         ) {
@@ -205,7 +199,6 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onMediaStateChanged = { state ->
                                                 mediaState = state
-                                                updatePipParams()
                                                 syncBackgroundService()
                                                 if (state.isPlaying) {
                                                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -217,6 +210,9 @@ class MainActivity : ComponentActivity() {
                                                 if (sleepTimerOption == SleepTimerOption.END_OF_VIDEO) {
                                                     triggerSleepTimerExpiry()
                                                 }
+                                            },
+                                            onControlsVisibilityChanged = { visible ->
+                                                playerControlsVisible = visible
                                             },
                                             onProgressChanged = { progress -> loadProgress = progress },
                                             onNavigationStateChanged = { _, url ->
@@ -244,7 +240,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        if (!hideChrome) {
+                        if (!isFullscreen) {
                             GlassBottomDock(
                                 activeTab = activeTab,
                                 settings = appSettings,
@@ -255,13 +251,12 @@ class MainActivity : ComponentActivity() {
                                     activeTab = tab
                                     webView?.navigateTab(tab)
                                 },
-                                onPipClick = { enterPipMode() },
                                 onControlsClick = { showControlSheet = true }
                             )
                         }
                     }
 
-                    // Fullscreen HTML5 video container + Liquid-Glass Cinema HUD
+                    // Fullscreen HTML5 video container + auto-hiding Liquid-Glass Cinema HUD
                     fullscreenView?.let { customVideoView ->
                         Box(
                             modifier = Modifier
@@ -276,6 +271,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                             FullscreenCinemaOverlay(
+                                playerControlsVisible = playerControlsVisible,
                                 brightness = screenBrightness,
                                 volume = mediaVolume,
                                 aspectRatioMode = appSettings.aspectRatioMode,
@@ -290,16 +286,12 @@ class MainActivity : ComponentActivity() {
                                         appSettings.copy(aspectRatioMode = appSettings.aspectRatioMode.next())
                                     )
                                 },
-                                onCycleSleepTimer = { setSleepTimer(sleepTimerOption.next()) },
-                                onEnterPip = {
-                                    exitFullscreen()
-                                    enterPipMode()
-                                }
+                                onCycleSleepTimer = { setSleepTimer(sleepTimerOption.next()) }
                             )
                         }
                     }
 
-                    if (showControlSheet && !hideChrome) {
+                    if (showControlSheet && !isFullscreen) {
                         VeloControlSheet(
                             settings = appSettings,
                             blockedCount = blockedCount,
@@ -312,7 +304,6 @@ class MainActivity : ComponentActivity() {
                             onUpdateSettings = { updated -> applySettings(updated) },
                             onSelectSleepTimer = { opt -> setSleepTimer(opt) },
                             onRefreshFilters = { refreshFilterLists(appSettings.filterSource) },
-                            onEnterPip = { enterPipMode() },
                             onReloadPage = { webView?.reload() }
                         )
                     }
@@ -333,20 +324,12 @@ class MainActivity : ComponentActivity() {
         webView?.onResume()
         webView?.resumeTimers()
         syncSystemMediaAndBrightness()
-        updatePipParams()
         syncBackgroundService()
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (appSettings.autoPipOnLeave && mediaState.isPlaying && !isInPip) {
-            enterPipMode()
-        }
     }
 
     override fun onPause() {
         super.onPause()
-        val keepAlive = isInPip || (appSettings.backgroundPlay && !isFinishing)
+        val keepAlive = appSettings.backgroundPlay && !isFinishing
         if (!keepAlive) {
             webView?.onPause()
         }
@@ -362,21 +345,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: Configuration
-    ) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        isInPip = isInPictureInPictureMode
-        webView?.setPipVisualMode(isInPictureInPictureMode)
-        if (!isInPictureInPictureMode && fullscreenView != null) {
-            exitFullscreen()
-        }
-    }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (fullscreenView == null && !isInPip) {
+        if (fullscreenView == null) {
             window.decorView.requestApplyInsets()
             webView?.post { webView?.resetViewportLayout() }
         }
@@ -461,7 +432,6 @@ class MainActivity : ComponentActivity() {
         settingsStore.save(updated)
         webView?.syncLiveSettings(updated, adblockEngine.currentSnapshot.cosmeticCss)
         webView?.setAspectRatio(updated.aspectRatioMode, fullscreenView != null)
-        updatePipParams()
         syncBackgroundService()
 
         if (enabledBgNow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -526,6 +496,7 @@ class MainActivity : ComponentActivity() {
     private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
         fullscreenCallback?.onCustomViewHidden()
         syncSystemMediaAndBrightness()
+        playerControlsVisible = false
         fullscreenView = view
         fullscreenCallback = callback
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -537,10 +508,10 @@ class MainActivity : ComponentActivity() {
         val cb = fullscreenCallback
         fullscreenView = null
         fullscreenCallback = null
+        playerControlsVisible = false
         cb?.onCustomViewHidden()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setSystemBarsVisible(true)
-        // Restore portrait video fit so watch-page mini player is never cropped
         webView?.setAspectRatio(AspectRatioMode.FIT, false)
         window.decorView.requestApplyInsets()
         webView?.post { webView?.resetViewportLayout() }
@@ -556,50 +527,6 @@ class MainActivity : ComponentActivity() {
         } else {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
-    }
-
-    private fun buildPipParams(): PictureInPictureParams {
-        val toggleIntent = PendingIntent.getBroadcast(
-            this,
-            100,
-            Intent(MediaPlaybackService.BROADCAST_CONTROL)
-                .setPackage(packageName)
-                .putExtra(MediaPlaybackService.EXTRA_CMD, MediaPlaybackService.CMD_TOGGLE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val iconRes = if (mediaState.isPlaying) {
-            android.R.drawable.ic_media_pause
-        } else {
-            android.R.drawable.ic_media_play
-        }
-        val toggleAction = RemoteAction(
-            Icon.createWithResource(this, iconRes),
-            getString(R.string.pip_action_toggle),
-            getString(R.string.pip_action_toggle),
-            toggleIntent
-        )
-
-        val builder = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(16, 9))
-            .setActions(listOf(toggleAction))
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(appSettings.autoPipOnLeave && mediaState.isPlaying)
-        }
-        return builder.build()
-    }
-
-    private fun updatePipParams() {
-        if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            runCatching { setPictureInPictureParams(buildPipParams()) }
-        }
-    }
-
-    private fun enterPipMode() {
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
-        showControlSheet = false
-        webView?.setPipVisualMode(true)
-        runCatching { enterPictureInPictureMode(buildPipParams()) }
     }
 
     private fun setupBackNavigation() {

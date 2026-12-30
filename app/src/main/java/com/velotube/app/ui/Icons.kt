@@ -108,23 +108,6 @@ object VeloIcons {
         }
     }
 
-    val Pip: ImageVector by lazy {
-        strokeIcon("Pip") {
-            strokePath {
-                moveTo(3f, 6f)
-                horizontalLineTo(21f)
-                verticalLineTo(18f)
-                horizontalLineTo(3f)
-                close()
-                moveTo(12f, 11f)
-                horizontalLineTo(18f)
-                verticalLineTo(15f)
-                horizontalLineTo(12f)
-                close()
-            }
-        }
-    }
-
     val Shield: ImageVector by lazy {
         strokeIcon("Shield") {
             strokePath {
@@ -223,17 +206,6 @@ object VeloIcons {
                 moveTo(17f, 12f)
                 verticalLineTo(15f)
                 horizontalLineTo(14f)
-            }
-        }
-    }
-
-    val Sliders: ImageVector by lazy {
-        strokeIcon("Sliders") {
-            strokePath {
-                moveTo(4f, 7f); horizontalLineTo(20f)
-                moveTo(4f, 17f); horizontalLineTo(20f)
-                moveTo(9f, 4.5f); verticalLineTo(9.5f)
-                moveTo(15f, 14.5f); verticalLineTo(19.5f)
             }
         }
     }

@@ -3,5 +3,4 @@
     <string name="app_name">VeloTube</string>
     <string name="notification_channel_playback">Phát âm thanh nền</string>
     <string name="notification_channel_desc">Giữ âm thanh YouTube tiếp tục phát khi thoát ứng dụng hoặc tắt màn hình</string>
-    <string name="pip_action_toggle">Phát / Tạm dừng</string>
 </resources>
