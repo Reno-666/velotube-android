@@ -1,4 +1,7 @@
 (function () {
+  if (window.__velotubeCinematicInit) return;
+  window.__velotubeCinematicInit = true;
+
   var BASE_STYLE_ID = 'velotube-base-style';
   var STYLE_ID = 'velotube-custom-style';
   var COSMETIC_STYLE_ID = 'velotube-cosmetic-style';
@@ -31,9 +34,20 @@
     }
   }
 
+  // Keep ytm-pivot-bar-renderer alive off-screen (0px, no pointer events) instead of display:none
+  // so YouTube keeps its exact SPA tab handlers mounted for instant zero-reload tab switching.
   var BASE_LAYOUT_CSS = [
     ':root { --ytm-pivot-bar-height: 0px !important; }',
-    'ytm-pivot-bar-renderer { display: none !important; height: 0 !important; }',
+    'ytm-pivot-bar-renderer {',
+    '  position: fixed !important;',
+    '  bottom: -240px !important;',
+    '  left: 0 !important;',
+    '  height: 0px !important;',
+    '  max-height: 0px !important;',
+    '  overflow: hidden !important;',
+    '  opacity: 0 !important;',
+    '  pointer-events: none !important;',
+    '}',
     'html, body { overflow-x: hidden !important; max-width: 100vw !important; padding-bottom: 0 !important; }',
     'ytm-app, .page-container { padding-bottom: 0 !important; margin-bottom: 0 !important; }',
     '@media (orientation: portrait) {',
@@ -46,9 +60,8 @@
     '}'
   ].join('\n');
 
-  // Signature "VeloTube Cinema" Obsidian + Liquid Glass + Crimson identity
-  // Targets live 2026 m.youtube.com semantic classes (ytSearchboxComponent*, ytSuggestionComponent*,
-  // ytSpecBottomSheetLayout*, engagement-panel-*, YtmBottomSheetOverlayRenderer*, etc.)
+  // Signature "VeloTube Cinema" OLED Obsidian + Crisp White Readability
+  // GPU-optimized for 90-120fps scrolling: NO backdrop-filter blur on scrolling cards/badges.
   var GLASS_CINEMATIC_CSS = [
     ':root, html, body, ytm-app, ytm-browse, ytm-watch, ytm-search, .page-container {',
     '  background-color: #030307 !important;',
@@ -56,17 +69,16 @@
     '  color-scheme: dark !important;',
     '}',
 
-    '/* Frosted obsidian top bar with subtle crimson ambient radiance (non-Shorts only) */',
+    '/* Single top header uses lightweight frosted glass (non-Shorts only) */',
     'html:not(.velotube-shorts-page) ytm-mobile-topbar-renderer,',
     'html:not(.velotube-shorts-page) .mobile-topbar-header {',
-    '  background: linear-gradient(180deg, rgba(225, 29, 72, 0.11) 0%, rgba(6, 6, 12, 0.90) 100%) !important;',
-    '  backdrop-filter: blur(22px) saturate(165%) !important;',
-    '  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;',
+    '  background: rgba(8, 8, 14, 0.92) !important;',
+    '  backdrop-filter: blur(14px) !important;',
+    '  -webkit-backdrop-filter: blur(14px) !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;',
-    '  box-shadow: 0 1px 0 rgba(225, 29, 72, 0.25) !important;',
     '}',
 
-    '/* Shorts page: transparent top bar + frosted glass action buttons */',
+    '/* Shorts page: transparent top bar so top video is never clipped */',
     'html.velotube-shorts-page ytm-mobile-topbar-renderer,',
     'html.velotube-shorts-page .mobile-topbar-header {',
     '  background: linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, transparent 100%) !important;',
@@ -78,15 +90,13 @@
     'html.velotube-shorts-page ytm-app { padding-top: 0 !important; }',
     'html.velotube-shorts-page .reel-player-overlay-actions button,',
     'html.velotube-shorts-page ytm-reel-player-overlay-renderer button.yt-spec-button-shape-next--icon-button {',
-    '  background: rgba(10, 10, 18, 0.54) !important;',
-    '  backdrop-filter: blur(12px) !important;',
-    '  -webkit-backdrop-filter: blur(12px) !important;',
+    '  background: rgba(10, 10, 18, 0.64) !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.16) !important;',
     '  border-radius: 999px !important;',
     '}',
 
     '/* ===================================================================== */',
-    '/* 1. Unified Search Box & Suggestions (exact 2026 ytSearchboxComponent) */',
+    '/* 1. Unified Search UI (crisp white text, muted Xóa, zero gray strips)  */',
     '/* ===================================================================== */',
     '.ytSearchboxComponentMweb .ytSearchboxComponentInputBox,',
     '.ytSearchboxComponentInputBox,',
@@ -94,7 +104,7 @@
     '.ytSearchboxComponentInputBoxUnified,',
     '.ytSearchboxComponentInputContainerIsFocused.ytSearchboxComponentInputContainerUnified {',
     '  background-color: rgba(255, 255, 255, 0.08) !important;',
-    '  border: 1px solid rgba(251, 113, 133, 0.34) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.18) !important;',
     '  border-right: 0 !important;',
     '  color: #F8FAFC !important;',
     '  box-shadow: none !important;',
@@ -103,7 +113,7 @@
     '.ytSearchboxComponentSearchButton,',
     '.ytSearchboxComponentSearchButtonDark {',
     '  background-color: rgba(255, 255, 255, 0.08) !important;',
-    '  border: 1px solid rgba(251, 113, 133, 0.34) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.18) !important;',
     '  border-left: 0 !important;',
     '  color: #F8FAFC !important;',
     '}',
@@ -118,37 +128,38 @@
     '.ytSearchboxComponentSuggestionsContainer,',
     '.ytSearchboxComponentSuggestionsContainerUnified,',
     '.ytSearchboxComponentSuggestionsContainerDark {',
-    '  background: #06060C !important;',
-    '  background-color: #06060C !important;',
+    '  background: #06060B !important;',
+    '  background-color: #06060B !important;',
     '  border: none !important;',
     '  box-shadow: none !important;',
     '}',
     '.ytSuggestionComponentMweb,',
     '.ytSuggestionComponentSuggestion {',
-    '  background: #0B0B13 !important;',
-    '  background-color: #0B0B13 !important;',
+    '  background: #0A0A11 !important;',
+    '  background-color: #0A0A11 !important;',
     '  color: #F8FAFC !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;',
     '}',
     '.ytSuggestionComponentSuggestionHover:hover,',
     '.ytSuggestionComponentHighlighted {',
-    '  background: rgba(225, 29, 72, 0.16) !important;',
-    '  background-color: rgba(225, 29, 72, 0.16) !important;',
+    '  background: rgba(255, 255, 255, 0.07) !important;',
+    '  background-color: rgba(255, 255, 255, 0.07) !important;',
     '}',
-    '/* Remove muddy gray vertical strip behind query-builder arrow buttons */',
     '.ytSuggestionComponentQueryBuilderButton,',
     '.ytSearchboxComponentQueryBuilderButton {',
     '  background: transparent !important;',
     '  background-color: transparent !important;',
     '  color: #94A3B8 !important;',
     '}',
-    '/* Replace jarring blue history & Remove link with cohesive rose accent */',
+    '/* Crisp readable white history text; subtle slate for Remove button */',
     '.ytSuggestionComponentMweb.ytSuggestionComponentPersonalizedSuggestion,',
-    '.ytSuggestionComponentPersonalizedSuggestion,',
+    '.ytSuggestionComponentPersonalizedSuggestion {',
+    '  color: #F8FAFC !important;',
+    '}',
     '.ytSuggestionComponentMweb .ytSuggestionComponentRemoveLink,',
     '.ytSuggestionComponentRemoveLink,',
     '.ytSuggestionComponentRemoveLinkDark {',
-    '  color: #FB7185 !important;',
+    '  color: #94A3B8 !important;',
     '}',
     '.ytSuggestionComponentAskHistorySubtitle,',
     '.ytSuggestionComponentEntitySubtitle {',
@@ -160,8 +171,6 @@
     '/* ===================================================================== */',
     'c3-overlay.bottom-sheet-overlay, .ytWebScrimHostBottomSheet {',
     '  background: rgba(2, 2, 6, 0.72) !important;',
-    '  backdrop-filter: blur(6px) !important;',
-    '  -webkit-backdrop-filter: blur(6px) !important;',
     '}',
     '.ytSpecBottomSheetLayoutContainer,',
     '.YtmBottomSheetOverlayRendererContainer,',
@@ -171,11 +180,11 @@
     'ytm-bottom-sheet-renderer,',
     '.ytm-bottom-sheet-container,',
     'ytm-menu-renderer {',
-    '  background: linear-gradient(180deg, #13131E 0%, #090910 100%) !important;',
-    '  background-color: #0C0C14 !important;',
+    '  background: #0D0D15 !important;',
+    '  background-color: #0D0D15 !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.11) !important;',
     '  border-radius: 24px !important;',
-    '  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;',
+    '  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.72) !important;',
     '  color: #F8FAFC !important;',
     '}',
     '.ytSpecBottomSheetLayoutHeaderWrapper {',
@@ -191,13 +200,12 @@
     '.ytSpecBottomSheetLayoutDragLine,',
     '.engagement-panel-drag-line,',
     '.YtmBottomSheetOverlayRendererDragHandle {',
-    '  background: rgba(251, 113, 133, 0.55) !important;',
+    '  background: rgba(255, 255, 255, 0.28) !important;',
     '  opacity: 1 !important;',
     '}',
-    '/* Share Sheet copy-link pill & links: obsidian glass + rose link instead of gray + blue */',
     '.ytSpecBottomSheetLayoutBottomSheetContent a,',
     '.dialog-body a, .dialog-header a {',
-    '  color: #FB7185 !important;',
+    '  color: #E2E8F0 !important;',
     '}',
     '.ytSpecBottomSheetLayoutBottomSheetContent button,',
     '.ytSpecBottomSheetLayoutBottomSheetContent [role="button"],',
@@ -213,10 +221,10 @@
     '  background-color: transparent !important;',
     '}',
     'ytm-menu-item .menu-item-button:active, ytm-menu-item .menu-item-button:hover {',
-    '  background-color: rgba(225, 29, 72, 0.14) !important;',
+    '  background-color: rgba(255, 255, 255, 0.07) !important;',
     '}',
 
-    '/* Comments & Engagement Panels (Shorts + Watch) */',
+    '/* Comments & Engagement Panels */',
     '.engagement-panel-container,',
     '.engagement-panel-content-wrapper,',
     '.engagement-panel-content-wrapper.seamless-header,',
@@ -231,7 +239,7 @@
     '  overflow: hidden !important;',
     '}',
     '.engagement-panel-section-list-header {',
-    '  background: rgba(15, 15, 24, 0.94) !important;',
+    '  background: #0F0F18 !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;',
     '}',
     '.engagement-panel-container input,',
@@ -243,16 +251,14 @@
     '  color: #F8FAFC !important;',
     '}',
     '.engagement-panel-container a {',
-    '  color: #FB7185 !important;',
+    '  color: #E2E8F0 !important;',
     '}',
 
     '/* ===================================================================== */',
-    '/* 3. Chips, Seamless Obsidian Cinema Cards & Watch Page Polish          */',
+    '/* 3. Fast 120fps Chips, Seamless Obsidian Cards & Watch Page Polish     */',
     '/* ===================================================================== */',
     'ytm-feed-filter-chip-bar-renderer, .chip-bar-container {',
-    '  background: rgba(6, 6, 12, 0.80) !important;',
-    '  backdrop-filter: blur(18px) !important;',
-    '  -webkit-backdrop-filter: blur(18px) !important;',
+    '  background: #07070D !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;',
     '  padding-top: 5px !important;',
     '  padding-bottom: 5px !important;',
@@ -261,28 +267,28 @@
     '  background: rgba(255, 255, 255, 0.06) !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.10) !important;',
     '  border-radius: 999px !important;',
-    '  color: #CBD5E1 !important;',
+    '  color: #E2E8F0 !important;',
     '  font-weight: 500 !important;',
     '}',
     'ytm-chip-cloud-chip-renderer[aria-selected="true"] .chip-container,',
     'ytm-chip-cloud-chip-renderer .chip-container.selected {',
-    '  background: linear-gradient(135deg, #E11D48, #BE123C) !important;',
+    '  background: #E11D48 !important;',
     '  border-color: rgba(251, 113, 133, 0.78) !important;',
     '  color: #FFFFFF !important;',
-    '  box-shadow: 0 2px 14px rgba(225, 29, 72, 0.42) !important;',
     '}',
+    '/* Solid GPU-fast seamless obsidian cards (no expensive per-card blur/shadow) */',
     'ytm-rich-item-renderer, ytm-browse ytm-video-with-context-renderer, ytm-search ytm-video-with-context-renderer {',
     '  display: block !important;',
     '  box-sizing: border-box !important;',
     '  width: calc(100% - 20px) !important;',
     '  max-width: calc(100vw - 20px) !important;',
-    '  margin: 12px auto !important;',
+    '  margin: 11px auto !important;',
     '  padding: 0 !important;',
     '  border-radius: 20px !important;',
-    '  background: linear-gradient(180deg, #12121A 0%, #0A0A10 100%) !important;',
-    '  border: 1px solid rgba(255, 255, 255, 0.09) !important;',
-    '  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;',
+    '  background: #0D0D14 !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.08) !important;',
     '  overflow: hidden !important;',
+    '  contain: layout style !important;',
     '}',
     'ytm-rich-item-renderer ytm-video-with-context-renderer,',
     'ytm-rich-item-renderer ytm-media-item,',
@@ -322,17 +328,13 @@
     '  border: 1px solid rgba(255, 255, 255, 0.08) !important;',
     '}',
     '.inline-player-overlay button, ytm-mute-button button, .ytm-mute-button-renderer {',
-    '  background: rgba(8, 8, 16, 0.66) !important;',
-    '  backdrop-filter: blur(12px) !important;',
-    '  -webkit-backdrop-filter: blur(12px) !important;',
+    '  background: rgba(8, 8, 16, 0.80) !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.16) !important;',
     '  border-radius: 999px !important;',
     '}',
     'ytm-thumbnail-overlay-time-status-renderer, .badge-shape-wiz--thumbnail-default {',
-    '  background: rgba(8, 8, 16, 0.78) !important;',
-    '  backdrop-filter: blur(10px) !important;',
-    '  -webkit-backdrop-filter: blur(10px) !important;',
-    '  border: 1px solid rgba(255, 255, 255, 0.18) !important;',
+    '  background: rgba(8, 8, 16, 0.86) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.16) !important;',
     '  border-radius: 8px !important;',
     '  color: #F8FAFC !important;',
     '  font-variant-numeric: tabular-nums !important;',
@@ -345,11 +347,11 @@
     '  color: #94A3B8 !important;',
     '}',
     'ytm-profile-icon.channel-thumbnail-icon, .yt-spec-avatar-shape img {',
-    '  border: 1.5px solid rgba(244, 63, 94, 0.42) !important;',
+    '  border: 1.5px solid rgba(244, 63, 94, 0.40) !important;',
     '  border-radius: 999px !important;',
     '}',
     'ytm-subscribe-button-renderer button.yt-spec-button-shape-next--filled {',
-    '  background: linear-gradient(135deg, #E11D48, #BE123C) !important;',
+    '  background: #E11D48 !important;',
     '  color: #FFFFFF !important;',
     '  border: 1px solid rgba(251, 113, 133, 0.5) !important;',
     '  border-radius: 999px !important;',
@@ -357,7 +359,7 @@
     'ytm-slim-video-information-renderer, ytm-slim-owner-renderer, ytm-comments-entry-point-header-renderer {',
     '  box-sizing: border-box !important;',
     '  width: calc(100% - 20px) !important;',
-    '  background: linear-gradient(180deg, #111119 0%, #0A0A10 100%) !important;',
+    '  background: #0D0D14 !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.08) !important;',
     '  border-radius: 18px !important;',
     '  margin: 8px auto !important;',
@@ -372,14 +374,13 @@
     '}',
     '.ytp-scrubber-button {',
     '  background: #F43F5E !important;',
-    '  box-shadow: 0 0 12px rgba(225, 29, 72, 0.80) !important;',
+    '  box-shadow: 0 0 10px rgba(225, 29, 72, 0.75) !important;',
     '}'
   ].join('\n');
 
   var HIDE_SHORTS_CSS = [
     'ytm-reel-shelf-renderer,',
-    'ytm-shorts-lockup-view-model,',
-    'ytm-pivot-bar-item-renderer[aria-label*="Shorts"] {',
+    'ytm-shorts-lockup-view-model {',
     '  display: none !important;',
     '}'
   ].join('\n');
@@ -452,6 +453,85 @@
     topbarObserver.observe(topbar, { childList: true, subtree: true });
   }
 
+  // Instant SPA tab switcher (zero page reload):
+  // 1) Clicks real live div.pivot-bar-item-tab[role="tab"] by targetId class or title/avatar
+  // 2) On Watch/Search pages (no pivot bar mounted), uses YouTube's home logo or built-in popstate SPA router
+  var TAB_CLASS_MATCHERS = {
+    home: ['.pivot-bar-item-tab.w2w', '.pivot-bar-item-tab.pivot-w2w'],
+    shorts: ['.pivot-bar-item-tab.shorts', '.pivot-bar-item-tab.pivot-shorts'],
+    subs: ['.pivot-bar-item-tab.subscriptions', '.pivot-bar-item-tab.pivot-subs'],
+    you: ['.pivot-bar-item-tab.library', '.pivot-bar-item-tab.pivot-library', '.pivot-bar-item-tab.you', '.pivot-bar-item-tab.pivot-you']
+  };
+
+  var TAB_TEXT_MATCHERS = {
+    home: ['trang chủ', 'home'],
+    shorts: ['shorts'],
+    subs: ['kênh đăng ký', 'đăng ký', 'subscriptions'],
+    you: ['bạn', 'you', 'thư viện', 'library']
+  };
+
+  var TAB_PATHS = {
+    home: '/',
+    shorts: '/shorts',
+    subs: '/feed/subscriptions',
+    you: '/feed/library'
+  };
+
+  function findLivePivotTab(tabKey) {
+    var selectors = TAB_CLASS_MATCHERS[tabKey] || [];
+    for (var i = 0; i < selectors.length; i++) {
+      var found = document.querySelector(selectors[i]);
+      if (found) return found;
+    }
+
+    var items = document.querySelectorAll('ytm-pivot-bar-item-renderer .pivot-bar-item-tab[role="tab"]');
+    var labels = TAB_TEXT_MATCHERS[tabKey] || [];
+    for (var j = 0; j < items.length; j++) {
+      var tab = items[j];
+      var cls = (tab.className || '').toLowerCase();
+      if (tabKey === 'you' && (tab.querySelector('img') || cls.indexOf('you') !== -1 || cls.indexOf('library') !== -1)) {
+        return tab;
+      }
+      var titleText = (tab.textContent || '').trim().toLowerCase();
+      if (labels.indexOf(titleText) !== -1) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  window.__velotubeNavTab = function (tabKey) {
+    if (!/youtube\.com$/i.test(location.hostname)) return false;
+
+    // 1. Direct live pivot tab click (instant ~30ms YouTube SPA transition, preserves tab cache)
+    var liveTab = findLivePivotTab(tabKey);
+    if (liveTab) {
+      liveTab.click();
+      return true;
+    }
+
+    // 2. From Watch / Search pages: Home logo click or YouTube's built-in popstate SPA router
+    if (tabKey === 'home') {
+      var homeBtn = document.querySelector('a#home-icon, ytm-home-logo a, a.mobile-topbar-header-endpoint[href="/"]');
+      if (homeBtn) {
+        homeBtn.click();
+        return true;
+      }
+    }
+
+    var targetPath = TAB_PATHS[tabKey];
+    if (targetPath) {
+      try {
+        if (location.pathname !== targetPath) {
+          history.pushState({}, '', targetPath);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  };
+
   window.__velotubeApplyVisuals = function (glassTheme, hideShorts, hideBanners, cosmeticCss) {
     hideBannersEnabled = !!hideBanners;
     syncShortsPageClass();
@@ -480,8 +560,12 @@
     cleanTopbarOpenApp();
   };
 
-  window.addEventListener('yt-navigate-finish', function () {
+  // m.youtube.com fires 'state-navigateend' on every SPA navigation (plus keep yt-navigate-finish fallback)
+  function onRouteChanged() {
     syncShortsPageClass();
     cleanTopbarOpenApp();
-  });
+  }
+  window.addEventListener('state-navigateend', onRouteChanged);
+  window.addEventListener('yt-navigate-finish', onRouteChanged);
+  window.addEventListener('popstate', onRouteChanged);
 })();

@@ -74,30 +74,14 @@ class VeloJsBridge(
 }
 
 enum class NavTab(
+    val key: String,
     val label: String,
-    val url: String,
-    val pivotSelector: String
+    val url: String
 ) {
-    HOME(
-        label = "Trang chủ",
-        url = "https://m.youtube.com/",
-        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-w2w, ytm-pivot-bar-item-renderer [tab-identifier='FEwhat_to_watch']"
-    ),
-    SHORTS(
-        label = "Shorts",
-        url = "https://m.youtube.com/shorts",
-        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-shorts, ytm-pivot-bar-item-renderer [tab-identifier='FEshorts']"
-    ),
-    SUBS(
-        label = "Đăng ký",
-        url = "https://m.youtube.com/feed/subscriptions",
-        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-subs, ytm-pivot-bar-item-renderer [tab-identifier='FEsubscriptions']"
-    ),
-    YOU(
-        label = "Bạn",
-        url = "https://m.youtube.com/feed/library",
-        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-you, ytm-pivot-bar-item-renderer .pivot-library, ytm-pivot-bar-item-renderer:has(img) .pivot-bar-item-tab, ytm-pivot-bar-item-renderer [tab-identifier='FElibrary'], ytm-pivot-bar-item-renderer [tab-identifier='FEyou']"
-    );
+    HOME(key = "home", label = "Trang chủ", url = "https://m.youtube.com/"),
+    SHORTS(key = "shorts", label = "Shorts", url = "https://m.youtube.com/shorts"),
+    SUBS(key = "subs", label = "Đăng ký", url = "https://m.youtube.com/feed/subscriptions"),
+    YOU(key = "you", label = "Bạn", url = "https://m.youtube.com/feed/library");
 
     companion object {
         fun fromUrl(url: String?): NavTab? {
@@ -177,6 +161,8 @@ class VeloWebView(context: Context) : WebView(context) {
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
+        isNestedScrollingEnabled = true
+        setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false)
 
         settings.apply {
             javaScriptEnabled = true
@@ -208,18 +194,16 @@ class VeloWebView(context: Context) : WebView(context) {
             "VeloBridge"
         )
 
-        // Inject JSON-pruning adblock + background visibility shim BEFORE YouTube's scripts execute
+        // Register both adblock + cinematic CSS/SPA router at DOCUMENT_START (compiled once, zero FOUC)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(
-                this,
-                adblockScript,
-                setOf(
-                    "https://m.youtube.com",
-                    "https://www.youtube.com",
-                    "https://youtube.com",
-                    "https://music.youtube.com"
-                )
+            val ytOrigins = setOf(
+                "https://m.youtube.com",
+                "https://www.youtube.com",
+                "https://youtube.com",
+                "https://music.youtube.com"
             )
+            WebViewCompat.addDocumentStartJavaScript(this, adblockScript, ytOrigins)
+            WebViewCompat.addDocumentStartJavaScript(this, cinematicScript, ytOrigins)
         }
 
         webViewClient = object : WebViewClient() {
@@ -297,10 +281,8 @@ class VeloWebView(context: Context) : WebView(context) {
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                // Keep SPA transitions zero-latency: JS state-navigateend already syncs route styles & quality
                 onNavigationStateChanged(canGoBack(), url.orEmpty())
-                if (isYoutubeUrl(url)) {
-                    syncLiveSettings(settingsProvider(), adblockEngine.currentSnapshot.cosmeticCss)
-                }
             }
 
             override fun onReceivedError(
@@ -334,8 +316,10 @@ class VeloWebView(context: Context) : WebView(context) {
 
     fun injectScriptsAndApply(settings: VeloSettings, cosmeticCss: String) {
         backgroundPlayEnabled = settings.backgroundPlay
-        evaluateJavascript(adblockScript, null)
-        evaluateJavascript(cinematicScript, null)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            evaluateJavascript(adblockScript, null)
+            evaluateJavascript(cinematicScript, null)
+        }
         syncLiveSettings(settings, cosmeticCss)
     }
 
@@ -373,15 +357,9 @@ class VeloWebView(context: Context) : WebView(context) {
     }
 
     fun navigateTab(tab: NavTab) {
-        val js = """
-            (function() {
-              var el = document.querySelector(${JSONObject.quote(tab.pivotSelector)});
-              if (el) { el.click(); return true; }
-              return false;
-            })();
-        """.trimIndent()
-        evaluateJavascript(js) { clicked ->
-            if (clicked != "true") {
+        val js = "window.__velotubeNavTab ? window.__velotubeNavTab(${JSONObject.quote(tab.key)}) : false;"
+        evaluateJavascript(js) { routed ->
+            if (routed != "true") {
                 loadUrl(tab.url)
             }
         }

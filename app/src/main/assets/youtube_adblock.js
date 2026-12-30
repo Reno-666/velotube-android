@@ -506,12 +506,15 @@
     }
   }, true);
 
-  window.addEventListener('yt-navigate-finish', function () {
+  function onSpaNavigate() {
     attachPlayerObserver();
     enforcePlayerState();
     syncMediaStateToNative();
-    setTimeout(enforceQualityOnPlayers, 350);
-  });
+    setTimeout(enforceQualityOnPlayers, 250);
+  }
+  window.addEventListener('state-navigateend', onSpaNavigate);
+  window.addEventListener('yt-navigate-finish', onSpaNavigate);
+  window.addEventListener('popstate', onSpaNavigate);
 
   document.addEventListener('touchend', function (e) {
     if (e.target && e.target.closest && e.target.closest('#movie_player, #shorts-player, .html5-video-player, #player-control-overlay')) {
