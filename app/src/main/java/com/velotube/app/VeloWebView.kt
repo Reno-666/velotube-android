@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -18,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -58,6 +60,44 @@ class VeloJsBridge(
     }
 }
 
+enum class NavTab(
+    val label: String,
+    val url: String,
+    val pivotSelector: String
+) {
+    HOME(
+        label = "Home",
+        url = "https://m.youtube.com/",
+        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-w2w, ytm-pivot-bar-item-renderer [tab-identifier='FEwhat_to_watch']"
+    ),
+    SUBS(
+        label = "Subs",
+        url = "https://m.youtube.com/feed/subscriptions",
+        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-subs, ytm-pivot-bar-item-renderer [tab-identifier='FEsubscriptions']"
+    ),
+    YOU(
+        label = "You",
+        url = "https://m.youtube.com/feed/library",
+        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-you, ytm-pivot-bar-item-renderer .pivot-library, ytm-pivot-bar-item-renderer:has(img) .pivot-bar-item-tab, ytm-pivot-bar-item-renderer [tab-identifier='FElibrary'], ytm-pivot-bar-item-renderer [tab-identifier='FEyou']"
+    );
+
+    companion object {
+        fun fromUrl(url: String?): NavTab? {
+            if (url.isNullOrBlank()) return HOME
+            val path = runCatching { Uri.parse(url).path.orEmpty().lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+            return when {
+                path == "" || path == "/" || path.startsWith("/feed/explore") -> HOME
+                path.startsWith("/feed/subscriptions") -> SUBS
+                path.startsWith("/feed/library") ||
+                    path.startsWith("/feed/you") ||
+                    path.startsWith("/feed/history") ||
+                    path.startsWith("/feed/playlists") -> YOU
+                else -> null
+            }
+        }
+    }
+}
+
 class VeloWebView(context: Context) : WebView(context) {
 
     @Volatile
@@ -69,6 +109,24 @@ class VeloWebView(context: Context) : WebView(context) {
 
     private val cinematicScript: String by lazy {
         context.assets.open("youtube_cinematic.js").bufferedReader().use { it.readText() }
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        // Compose already pads statusBars and navigationBars outside VeloWebView.
+        // Forward zero cutout/bar insets (preserving IME keyboard insets) so Chromium
+        // never caches a landscape camera-cutout safe-area-inset-left after exiting fullscreen.
+        val compat = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+        val imeInsets = compat.getInsets(WindowInsetsCompat.Type.ime())
+        val cleaned = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), imeInsets)
+            .build()
+            .toWindowInsets()
+        val fallback = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            insets.consumeDisplayCutout()
+        } else {
+            insets
+        }
+        return super.onApplyWindowInsets(cleaned ?: fallback)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -288,6 +346,26 @@ class VeloWebView(context: Context) : WebView(context) {
 
     fun pausePlayback() {
         evaluateJavascript("window.__velotubePause && window.__velotubePause();", null)
+    }
+
+    fun navigateTab(tab: NavTab) {
+        val js = """
+            (function() {
+              var el = document.querySelector(${JSONObject.quote(tab.pivotSelector)});
+              if (el) { el.click(); return true; }
+              return false;
+            })();
+        """.trimIndent()
+        evaluateJavascript(js) { clicked ->
+            if (clicked != "true") {
+                loadUrl(tab.url)
+            }
+        }
+    }
+
+    fun resetViewportLayout() {
+        requestApplyInsets()
+        evaluateJavascript("window.__velotubeResetViewport && window.__velotubeResetViewport();", null)
     }
 
     companion object {

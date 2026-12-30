@@ -36,16 +36,6 @@ object VeloIcons {
         )
     }
 
-    val ArrowBack: ImageVector by lazy {
-        strokeIcon("ArrowBack") {
-            strokePath {
-                moveTo(15f, 18f)
-                lineTo(9f, 12f)
-                lineTo(15f, 6f)
-            }
-        }
-    }
-
     val Home: ImageVector by lazy {
         strokeIcon("Home") {
             strokePath {
@@ -60,13 +50,35 @@ object VeloIcons {
         }
     }
 
-    val Speed: ImageVector by lazy {
-        strokeIcon("Speed") {
+    val Subscriptions: ImageVector by lazy {
+        strokeIcon("Subscriptions") {
             strokePath {
-                moveTo(4f, 16f)
-                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20f, 16f)
-                moveTo(12f, 16f)
-                lineTo(16f, 11f)
+                moveTo(6f, 4f)
+                horizontalLineTo(18f)
+                moveTo(4f, 8f)
+                horizontalLineTo(20f)
+                moveTo(3f, 12f)
+                horizontalLineTo(21f)
+                verticalLineTo(20f)
+                horizontalLineTo(3f)
+                close()
+                moveTo(10.5f, 14.5f)
+                lineTo(14.5f, 16f)
+                lineTo(10.5f, 17.5f)
+                close()
+            }
+        }
+    }
+
+    val You: ImageVector by lazy {
+        strokeIcon("You") {
+            strokePath {
+                moveTo(12f, 11f)
+                arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 4f)
+                arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 11f)
+                moveTo(5f, 20f)
+                curveTo(5f, 16.5f, 8.1f, 14f, 12f, 14f)
+                curveTo(15.9f, 14f, 19f, 16.5f, 19f, 20f)
             }
         }
     }

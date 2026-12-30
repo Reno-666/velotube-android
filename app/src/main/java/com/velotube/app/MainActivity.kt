@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     private var appSettings by mutableStateOf(VeloSettings())
     private var mediaState by mutableStateOf(MediaPlaybackState())
     private var loadProgress by mutableIntStateOf(0)
-    private var canGoBack by mutableStateOf(false)
+    private var activeTab by mutableStateOf<NavTab?>(NavTab.HOME)
     private var blockedCount by mutableIntStateOf(0)
     private var loadedRulesCount by mutableIntStateOf(0)
     private var isInPip by mutableStateOf(false)
@@ -103,6 +103,13 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.P..Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
         settingsStore = SettingsStore(this)
         appSettings = settingsStore.load()
         loadInitialFilters()
@@ -111,6 +118,7 @@ class MainActivity : ComponentActivity() {
         setupBackNavigation()
 
         val initialUrl = extractYoutubeUrlFromIntent(intent) ?: VeloWebView.HOME_URL
+        activeTab = NavTab.fromUrl(initialUrl)
 
         setContent {
             VeloTubeTheme {
@@ -173,7 +181,9 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             onProgressChanged = { progress -> loadProgress = progress },
-                                            onNavigationStateChanged = { back, _ -> canGoBack = back },
+                                            onNavigationStateChanged = { _, url ->
+                                                activeTab = NavTab.fromUrl(url)
+                                            },
                                             onMainFrameError = { err -> mainFrameError = err },
                                             onEnterFullscreen = { view, cb -> enterFullscreen(view, cb) },
                                             onExitFullscreen = { exitFullscreen() }
@@ -198,12 +208,13 @@ class MainActivity : ComponentActivity() {
 
                         if (!hideChrome) {
                             GlassBottomDock(
-                                canGoBack = canGoBack,
+                                activeTab = activeTab,
                                 settings = appSettings,
                                 blockedCount = blockedCount,
-                                onBack = { webView?.takeIf { it.canGoBack() }?.goBack() },
-                                onHome = { webView?.loadUrl(VeloWebView.HOME_URL) },
-                                onSpeedClick = { showControlSheet = true },
+                                onSelectTab = { tab ->
+                                    activeTab = tab
+                                    webView?.navigateTab(tab)
+                                },
                                 onPipClick = { enterPipMode() },
                                 onControlsClick = { showControlSheet = true }
                             )
@@ -372,6 +383,14 @@ class MainActivity : ComponentActivity() {
         return File(filesDir, "filters_${source.name.lowercase()}.txt")
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (fullscreenView == null && !isInPip) {
+            window.decorView.requestApplyInsets()
+            webView?.post { webView?.resetViewportLayout() }
+        }
+    }
+
     private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
         fullscreenCallback?.onCustomViewHidden()
         fullscreenView = view
@@ -387,6 +406,9 @@ class MainActivity : ComponentActivity() {
         cb?.onCustomViewHidden()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setSystemBarsVisible(true)
+        window.decorView.requestApplyInsets()
+        webView?.post { webView?.resetViewportLayout() }
+        webView?.postDelayed({ webView?.resetViewportLayout() }, 150L)
     }
 
     private fun setSystemBarsVisible(visible: Boolean) {

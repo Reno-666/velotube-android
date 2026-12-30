@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.velotube.app.FilterSource
+import com.velotube.app.NavTab
 import com.velotube.app.VeloSettings
 import java.util.Locale
 
@@ -66,17 +67,16 @@ fun formatSpeed(speed: Float): String {
 }
 
 /**
- * Compact OLED frosted-glass bottom control dock.
- * Respects system navigation bar insets, 48dp minimum touch targets, and >= 8dp spacing.
+ * Single unified OLED frosted-glass bottom navigation & control dock.
+ * Replaces YouTube's duplicate mobile pivot bar while keeping Home, Subs, You, PiP, and Shield
+ * within thumb reach (>= 48dp touch targets, >= 8dp spacing, safe-area compliant).
  */
 @Composable
 fun GlassBottomDock(
-    canGoBack: Boolean,
+    activeTab: NavTab?,
     settings: VeloSettings,
     blockedCount: Int,
-    onBack: () -> Unit,
-    onHome: () -> Unit,
-    onSpeedClick: () -> Unit,
+    onSelectTab: (NavTab) -> Unit,
     onPipClick: () -> Unit,
     onControlsClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -100,30 +100,30 @@ fun GlassBottomDock(
             verticalAlignment = Alignment.CenterVertically
         ) {
             DockActionItem(
-                icon = VeloIcons.ArrowBack,
-                label = "Back",
-                enabled = canGoBack,
-                active = false,
-                activeColor = VeloColors.RoseHighlight,
-                onClick = onBack,
-                modifier = Modifier.weight(1f)
-            )
-            DockActionItem(
                 icon = VeloIcons.Home,
-                label = "Home",
+                label = NavTab.HOME.label,
                 enabled = true,
-                active = false,
+                active = activeTab == NavTab.HOME,
                 activeColor = VeloColors.RoseHighlight,
-                onClick = onHome,
+                onClick = { onSelectTab(NavTab.HOME) },
                 modifier = Modifier.weight(1f)
             )
             DockActionItem(
-                icon = VeloIcons.Speed,
-                label = formatSpeed(settings.playbackSpeed),
+                icon = VeloIcons.Subscriptions,
+                label = NavTab.SUBS.label,
                 enabled = true,
-                active = settings.playbackSpeed != 1.0f,
+                active = activeTab == NavTab.SUBS,
                 activeColor = VeloColors.RoseHighlight,
-                onClick = onSpeedClick,
+                onClick = { onSelectTab(NavTab.SUBS) },
+                modifier = Modifier.weight(1f)
+            )
+            DockActionItem(
+                icon = VeloIcons.You,
+                label = NavTab.YOU.label,
+                enabled = true,
+                active = activeTab == NavTab.YOU,
+                activeColor = VeloColors.RoseHighlight,
+                onClick = { onSelectTab(NavTab.YOU) },
                 modifier = Modifier.weight(1f)
             )
             DockActionItem(
@@ -135,12 +135,17 @@ fun GlassBottomDock(
                 onClick = onPipClick,
                 modifier = Modifier.weight(1f)
             )
+            val shieldLabel = when {
+                settings.playbackSpeed != 1.0f -> formatSpeed(settings.playbackSpeed)
+                settings.adBlockEnabled && blockedCount > 0 -> "$blockedCount"
+                else -> "Shield"
+            }
             DockActionItem(
                 icon = if (settings.adBlockEnabled) VeloIcons.Shield else VeloIcons.ShieldOff,
-                label = if (settings.adBlockEnabled && blockedCount > 0) "$blockedCount" else "Shield",
+                label = shieldLabel,
                 enabled = true,
-                active = settings.adBlockEnabled,
-                activeColor = VeloColors.EmeraldShield,
+                active = settings.adBlockEnabled || settings.playbackSpeed != 1.0f,
+                activeColor = if (settings.adBlockEnabled) VeloColors.EmeraldShield else VeloColors.RoseHighlight,
                 onClick = onControlsClick,
                 modifier = Modifier.weight(1f)
             )
