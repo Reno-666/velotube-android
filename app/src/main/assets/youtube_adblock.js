@@ -2,11 +2,11 @@
   if (window.__velotubeAdblockInit) return;
   window.__velotubeAdblockInit = true;
 
-  // Live config updated from native Android without page reload
   window.__velotubeCfg = window.__velotubeCfg || {
     adBlock: true,
     backgroundPlay: true,
     speed: 1.0,
+    quality: 'hd1080',
     aspectRatio: 'fit'
   };
 
@@ -20,8 +20,7 @@
 
   // ---------------------------------------------------------------------------
   // 1. uBlock Origin / AdGuard style JSON Pruner (DOCUMENT_START)
-  //    Strictly scoped to player/watch/next/reel endpoints so feed infinite scroll
-  //    (/browse, /search) stays 100% zero-overhead; feed ads are hidden via CSS.
+  //    Strictly scoped to player/watch/next/reel endpoints for fast feed scroll.
   // ---------------------------------------------------------------------------
   var AD_KEYS = {
     adPlacements: true,
@@ -114,7 +113,6 @@
   trapGlobalResponse('ytInitialPlayerResponse');
   trapGlobalResponse('ytInitialData');
 
-  // Deliberately excludes /browse and /search so infinite-scroll feeds load immediately without main-thread JSON stall
   var YOUTUBE_PLAYER_API_RE = /\/youtubei\/v1\/(player|get_watch|next|reel\/reel_watch_sequence)/;
 
   if (typeof window.fetch === 'function') {
@@ -233,8 +231,85 @@
   } catch (_) {}
 
   // ---------------------------------------------------------------------------
-  // 3. Lightweight Player-Scoped Ad-Skipper + Speed Lock + Aspect Ratio + Bridge
-  //    Uses capture-phase media events + player-only MutationObserver (zero feed scroll overhead!)
+  // 3. Forced Video Quality Enforcer (Watch + Shorts — fixes blurry 480p Shorts)
+  // ---------------------------------------------------------------------------
+  var QUALITY_RANK = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
+  var QUALITY_HEIGHT = {
+    best: 2160,
+    hd2160: 2160,
+    hd1440: 1440,
+    hd1080: 1080,
+    hd720: 720,
+    large: 480,
+    medium: 360
+  };
+
+  function persistLocalQualityPref(pref) {
+    try {
+      if (!pref || pref === 'auto') {
+        localStorage.removeItem('yt-player-quality');
+        sessionStorage.removeItem('yt-player-quality');
+        return;
+      }
+      var px = QUALITY_HEIGHT[pref] || 1080;
+      var now = Date.now();
+      var payload = JSON.stringify({
+        data: JSON.stringify({ quality: px, previousQuality: px }),
+        expiration: now + 2592000000,
+        creation: now
+      });
+      localStorage.setItem('yt-player-quality', payload);
+      sessionStorage.setItem('yt-player-quality', payload);
+    } catch (_) {}
+  }
+
+  function pickTargetQuality(available, pref) {
+    if (!available || !available.length) return null;
+    var concrete = available.filter(function (q) { return q && q !== 'auto'; });
+    if (!concrete.length) return null;
+    if (pref === 'best') return concrete[0];
+    if (concrete.indexOf(pref) !== -1) return pref;
+
+    var prefIdx = QUALITY_RANK.indexOf(pref);
+    if (prefIdx < 0) return concrete[0];
+    // Pick highest available level at or below requested quality; else lowest higher level
+    for (var i = prefIdx; i < QUALITY_RANK.length; i++) {
+      if (concrete.indexOf(QUALITY_RANK[i]) !== -1) return QUALITY_RANK[i];
+    }
+    return concrete[concrete.length - 1];
+  }
+
+  function enforceQualityOnPlayers() {
+    var pref = window.__velotubeCfg.quality || 'hd1080';
+    persistLocalQualityPref(pref);
+    if (pref === 'auto') return;
+
+    var players = document.querySelectorAll('#movie_player, #shorts-player, .html5-video-player');
+    for (var i = 0; i < players.length; i++) {
+      var p = players[i];
+      if (!p || typeof p.getAvailableQualityLevels !== 'function') continue;
+      try {
+        var levels = p.getAvailableQualityLevels();
+        var target = pickTargetQuality(levels, pref);
+        if (!target) continue;
+        var current = typeof p.getPlaybackQuality === 'function' ? p.getPlaybackQuality() : null;
+        if (current !== target) {
+          if (typeof p.setPlaybackQualityRange === 'function') {
+            p.setPlaybackQualityRange(target, target);
+          }
+          if (typeof p.setPlaybackQuality === 'function') {
+            p.setPlaybackQuality(target);
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Write quality preference immediately at DOCUMENT_START so initial Shorts/video buffer starts sharp
+  persistLocalQualityPref(window.__velotubeCfg.quality);
+
+  // ---------------------------------------------------------------------------
+  // 4. Player-Scoped Ad-Skipper + Speed Lock + Aspect Ratio + Native Bridge
   // ---------------------------------------------------------------------------
   var wasMutedBeforeAd = null;
   var lastReportedTitle = '';
@@ -242,6 +317,9 @@
   var lastReportedWatch = null;
   var observedPlayerEl = null;
   var playerClassObserver = null;
+  var observedControlsEl = null;
+  var controlsObserver = null;
+  var lastControlsVisible = null;
 
   function getMainVideo() {
     return document.querySelector('video.html5-main-video') || document.querySelector('video');
@@ -283,6 +361,7 @@
       if (Math.abs(video.playbackRate - targetSpeed) > 0.01) {
         video.playbackRate = targetSpeed;
       }
+      enforceQualityOnPlayers();
     }
   }
 
@@ -335,10 +414,6 @@
     } catch (_) {}
   }
 
-  var observedControlsEl = null;
-  var controlsObserver = null;
-  var lastControlsVisible = null;
-
   function checkAndSyncControlsVisibility() {
     try {
       if (!window.VeloBridge || typeof window.VeloBridge.onControlsVisibilityChanged !== 'function') return;
@@ -358,7 +433,7 @@
   }
 
   function attachPlayerObserver() {
-    var player = document.querySelector('#movie_player, .html5-video-player');
+    var player = document.querySelector('#movie_player, #shorts-player, .html5-video-player');
     if (player && player !== observedPlayerEl) {
       if (playerClassObserver) playerClassObserver.disconnect();
       observedPlayerEl = player;
@@ -380,10 +455,13 @@
     checkAndSyncControlsVisibility();
   }
 
-  window.__velotubeUpdateCfg = function (adBlock, backgroundPlay, speed) {
+  window.__velotubeUpdateCfg = function (adBlock, backgroundPlay, speed, quality) {
     window.__velotubeCfg.adBlock = !!adBlock;
     window.__velotubeCfg.backgroundPlay = !!backgroundPlay;
     window.__velotubeCfg.speed = Number(speed) || 1.0;
+    if (quality) {
+      window.__velotubeCfg.quality = String(quality);
+    }
     enforcePlayerState();
   };
 
@@ -406,8 +484,8 @@
     setTimeout(syncMediaStateToNative, 80);
   };
 
-  // Capture-phase media events fire ONLY for <video> elements — zero overhead during feed scroll
-  ['play', 'pause', 'loadedmetadata', 'ratechange'].forEach(function (evName) {
+  // Capture-phase media events fire for BOTH Watch & Shorts <video> elements (zero scroll overhead)
+  ['play', 'pause', 'loadedmetadata', 'loadeddata', 'canplay', 'ratechange'].forEach(function (evName) {
     document.addEventListener(evName, function (e) {
       if (e.target && e.target.tagName === 'VIDEO') {
         attachPlayerObserver();
@@ -432,10 +510,11 @@
     attachPlayerObserver();
     enforcePlayerState();
     syncMediaStateToNative();
+    setTimeout(enforceQualityOnPlayers, 350);
   });
 
   document.addEventListener('touchend', function (e) {
-    if (e.target && e.target.closest && e.target.closest('#movie_player, .html5-video-player, #player-control-overlay')) {
+    if (e.target && e.target.closest && e.target.closest('#movie_player, #shorts-player, .html5-video-player, #player-control-overlay')) {
       setTimeout(attachPlayerObserver, 80);
     }
   }, { passive: true, capture: true });

@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                 playerControlsVisible = playerControlsVisible,
                                 brightness = screenBrightness,
                                 volume = mediaVolume,
+                                videoQuality = appSettings.videoQuality,
                                 aspectRatioMode = appSettings.aspectRatioMode,
                                 sleepTimerOption = sleepTimerOption,
                                 sleepRemainingSec = sleepRemainingSec,
@@ -281,6 +282,11 @@ class MainActivity : ComponentActivity() {
                                 onAdjustBrightness = { delta -> applyBrightness(screenBrightness + delta) },
                                 onSetVolume = { applyVolumeFraction(it) },
                                 onAdjustVolume = { steps -> stepVolume(steps) },
+                                onCycleQuality = {
+                                    applySettings(
+                                        appSettings.copy(videoQuality = appSettings.videoQuality.next())
+                                    )
+                                },
                                 onCycleAspectRatio = {
                                     applySettings(
                                         appSettings.copy(aspectRatioMode = appSettings.aspectRatioMode.next())

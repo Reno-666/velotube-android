@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.velotube.app.AspectRatioMode
 import com.velotube.app.SleepTimerOption
+import com.velotube.app.VideoQuality
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -76,6 +77,7 @@ fun FullscreenCinemaOverlay(
     playerControlsVisible: Boolean,
     brightness: Float,
     volume: Float,
+    videoQuality: VideoQuality,
     aspectRatioMode: AspectRatioMode,
     sleepTimerOption: SleepTimerOption,
     sleepRemainingSec: Long,
@@ -83,6 +85,7 @@ fun FullscreenCinemaOverlay(
     onAdjustBrightness: (Float) -> Unit,
     onSetVolume: (Float) -> Unit,
     onAdjustVolume: (Int) -> Unit,
+    onCycleQuality: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onCycleSleepTimer: () -> Unit,
     modifier: Modifier = Modifier
@@ -263,6 +266,16 @@ fun FullscreenCinemaOverlay(
                             onAdjustVolume(1)
                             activeMeter = ActiveMeter.VOLUME
                             meterTick++
+                            interactionTick++
+                        }
+                    )
+
+                    HudChipButton(
+                        icon = VeloIcons.Quality,
+                        label = videoQuality.label,
+                        active = videoQuality != VideoQuality.AUTO,
+                        onClick = {
+                            onCycleQuality()
                             interactionTick++
                         }
                     )

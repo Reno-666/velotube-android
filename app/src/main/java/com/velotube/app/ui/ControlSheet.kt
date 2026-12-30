@@ -57,6 +57,7 @@ import com.velotube.app.FilterSource
 import com.velotube.app.NavTab
 import com.velotube.app.SleepTimerOption
 import com.velotube.app.VeloSettings
+import com.velotube.app.VideoQuality
 import java.util.Locale
 
 private val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f)
@@ -308,6 +309,29 @@ fun VeloControlSheet(
                         )
                     }
                 }
+            }
+
+            // Section 1b: Ép độ phân giải (Video & Shorts)
+            SheetSectionCard(title = "Ép độ phân giải (Video & Shorts)") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VideoQuality.entries.forEach { q ->
+                        SelectablePill(
+                            text = q.label,
+                            selected = settings.videoQuality == q,
+                            onClick = { onUpdateSettings(settings.copy(videoQuality = q)) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Tự động khóa độ nét cao cho cả video thường và YouTube Shorts (ưu tiên mức cao nhất tương ứng nếu video không có mức chọn).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VeloColors.TextMuted
+                )
             }
 
             // Section 2: Hẹn giờ tắt & Tỉ lệ màn hình

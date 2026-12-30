@@ -33,6 +33,20 @@ enum class FilterSource(
     )
 }
 
+enum class VideoQuality(val label: String, val jsValue: String) {
+    AUTO("Tự động", "auto"),
+    BEST("Cao nhất", "best"),
+    Q_1080P("1080p", "hd1080"),
+    Q_720P("720p", "hd720"),
+    Q_480P("480p", "large"),
+    Q_360P("360p", "medium");
+
+    fun next(): VideoQuality {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
 enum class AspectRatioMode(val label: String, val jsValue: String) {
     FIT("Vừa khung", "fit"),
     FILL("Lấp đầy", "fill"),
@@ -66,6 +80,7 @@ data class VeloSettings(
     val hideBanners: Boolean = true,
     val backgroundPlay: Boolean = true,
     val playbackSpeed: Float = 1.0f,
+    val videoQuality: VideoQuality = VideoQuality.Q_1080P,
     val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
     val lastFilterUpdateMs: Long = 0L
 )
@@ -78,15 +93,17 @@ class SettingsStore(context: Context) {
         val source = FilterSource.entries.firstOrNull { it.name == sourceName } ?: FilterSource.COMBINED
         val aspectName = prefs.getString("aspect_ratio", AspectRatioMode.FIT.name)
         val aspect = AspectRatioMode.entries.firstOrNull { it.name == aspectName } ?: AspectRatioMode.FIT
+        val qualityName = prefs.getString("video_quality", VideoQuality.Q_1080P.name)
+        val quality = VideoQuality.entries.firstOrNull { it.name == qualityName } ?: VideoQuality.Q_1080P
         return VeloSettings(
             adBlockEnabled = prefs.getBoolean("ad_block", true),
             filterSource = source,
             cinematicGlassTheme = prefs.getBoolean("cinematic_glass", true),
-            // Key v2 ensures upgraders from v1.0.x get YouTube Shorts visible by default
             hideShorts = prefs.getBoolean("hide_shorts_v2", false),
             hideBanners = prefs.getBoolean("hide_banners", true),
             backgroundPlay = prefs.getBoolean("bg_play", true),
             playbackSpeed = prefs.getFloat("speed", 1.0f).coerceIn(0.25f, 3.0f),
+            videoQuality = quality,
             aspectRatioMode = aspect,
             lastFilterUpdateMs = prefs.getLong("last_filter_update", 0L)
         )
@@ -101,6 +118,7 @@ class SettingsStore(context: Context) {
             .putBoolean("hide_banners", settings.hideBanners)
             .putBoolean("bg_play", settings.backgroundPlay)
             .putFloat("speed", settings.playbackSpeed)
+            .putString("video_quality", settings.videoQuality.name)
             .putString("aspect_ratio", settings.aspectRatioMode.name)
             .putLong("last_filter_update", settings.lastFilterUpdateMs)
             .apply()

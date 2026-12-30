@@ -210,6 +210,25 @@ object VeloIcons {
         }
     }
 
+    val Quality: ImageVector by lazy {
+        strokeIcon("Quality") {
+            strokePath {
+                moveTo(3f, 6f)
+                horizontalLineTo(21f)
+                verticalLineTo(18f)
+                horizontalLineTo(3f)
+                close()
+                moveTo(7f, 9.5f); verticalLineTo(14.5f)
+                moveTo(11f, 9.5f); verticalLineTo(14.5f)
+                moveTo(7f, 12f); horizontalLineTo(11f)
+                moveTo(14f, 9.5f); verticalLineTo(14.5f)
+                moveTo(14f, 9.5f); horizontalLineTo(16f)
+                curveTo(17.5f, 9.5f, 17.5f, 14.5f, 16f, 14.5f)
+                horizontalLineTo(14f)
+            }
+        }
+    }
+
     val Minus: ImageVector by lazy {
         strokeIcon("Minus") {
             strokePath {

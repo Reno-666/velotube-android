@@ -12,8 +12,20 @@ android {
         applicationId = "com.velotube.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.2.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("VELOTUBE_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("VELOTUBE_STORE_PASS")
+                keyAlias = System.getenv("VELOTUBE_KEY_ALIAS")
+                keyPassword = System.getenv("VELOTUBE_KEY_PASS")
+            }
+        }
     }
 
     buildTypes {
@@ -24,8 +36,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // ponytail: debug signing for direct sideload builds; replace with release keystore for Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            val ksPath = System.getenv("VELOTUBE_KEYSTORE_PATH")
+            signingConfig = if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false

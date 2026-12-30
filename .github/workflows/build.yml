@@ -27,10 +27,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Decode permanent release keystore
+        if: ${{ secrets.VELOTUBE_KEYSTORE_B64 != '' }}
+        run: |
+          echo "${{ secrets.VELOTUBE_KEYSTORE_B64 }}" | base64 -d > "${RUNNER_TEMP}/velotube-release.jks"
+          echo "VELOTUBE_KEYSTORE_PATH=${RUNNER_TEMP}/velotube-release.jks" >> "$GITHUB_ENV"
+
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
       - name: Build Debug & Release APKs
+        env:
+          VELOTUBE_STORE_PASS: ${{ secrets.VELOTUBE_STORE_PASS }}
+          VELOTUBE_KEY_ALIAS: ${{ secrets.VELOTUBE_KEY_ALIAS }}
+          VELOTUBE_KEY_PASS: ${{ secrets.VELOTUBE_KEY_PASS }}
         run: ./gradlew assembleDebug assembleRelease
 
       - name: Upload Release APK

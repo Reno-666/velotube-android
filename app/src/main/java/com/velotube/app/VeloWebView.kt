@@ -343,10 +343,11 @@ class VeloWebView(context: Context) : WebView(context) {
         backgroundPlayEnabled = settings.backgroundPlay
         val cssToApply = if (settings.adBlockEnabled) cosmeticCss else ""
         val quotedCosmetic = JSONObject.quote(cssToApply)
+        val quotedQuality = JSONObject.quote(settings.videoQuality.jsValue)
         val js = """
             (function() {
               if (typeof window.__velotubeUpdateCfg === 'function') {
-                window.__velotubeUpdateCfg(${settings.adBlockEnabled}, ${settings.backgroundPlay}, ${settings.playbackSpeed});
+                window.__velotubeUpdateCfg(${settings.adBlockEnabled}, ${settings.backgroundPlay}, ${settings.playbackSpeed}, $quotedQuality);
               }
               if (typeof window.__velotubeApplyVisuals === 'function') {
                 window.__velotubeApplyVisuals(${settings.cinematicGlassTheme}, ${settings.hideShorts}, ${settings.hideBanners}, $quotedCosmetic);
