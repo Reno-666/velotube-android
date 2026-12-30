@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -34,7 +35,8 @@ data class MediaPlaybackState(
 
 class VeloJsBridge(
     private val onJsAdBlockedCallback: (Int) -> Unit,
-    private val onMediaStateCallback: (MediaPlaybackState) -> Unit
+    private val onMediaStateCallback: (MediaPlaybackState) -> Unit,
+    private val onVideoEndedCallback: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -58,6 +60,11 @@ class VeloJsBridge(
             )
         }
     }
+
+    @JavascriptInterface
+    fun onVideoEnded() {
+        mainHandler.post { onVideoEndedCallback() }
+    }
 }
 
 enum class NavTab(
@@ -66,17 +73,22 @@ enum class NavTab(
     val pivotSelector: String
 ) {
     HOME(
-        label = "Home",
+        label = "Trang chủ",
         url = "https://m.youtube.com/",
         pivotSelector = "ytm-pivot-bar-item-renderer .pivot-w2w, ytm-pivot-bar-item-renderer [tab-identifier='FEwhat_to_watch']"
     ),
+    SHORTS(
+        label = "Shorts",
+        url = "https://m.youtube.com/shorts",
+        pivotSelector = "ytm-pivot-bar-item-renderer .pivot-shorts, ytm-pivot-bar-item-renderer [tab-identifier='FEshorts']"
+    ),
     SUBS(
-        label = "Subs",
+        label = "Đăng ký",
         url = "https://m.youtube.com/feed/subscriptions",
         pivotSelector = "ytm-pivot-bar-item-renderer .pivot-subs, ytm-pivot-bar-item-renderer [tab-identifier='FEsubscriptions']"
     ),
     YOU(
-        label = "You",
+        label = "Bạn",
         url = "https://m.youtube.com/feed/library",
         pivotSelector = "ytm-pivot-bar-item-renderer .pivot-you, ytm-pivot-bar-item-renderer .pivot-library, ytm-pivot-bar-item-renderer:has(img) .pivot-bar-item-tab, ytm-pivot-bar-item-renderer [tab-identifier='FElibrary'], ytm-pivot-bar-item-renderer [tab-identifier='FEyou']"
     );
@@ -87,6 +99,7 @@ enum class NavTab(
             val path = runCatching { Uri.parse(url).path.orEmpty().lowercase(Locale.ROOT) }.getOrNull().orEmpty()
             return when {
                 path == "" || path == "/" || path.startsWith("/feed/explore") -> HOME
+                path.startsWith("/shorts") -> SHORTS
                 path.startsWith("/feed/subscriptions") -> SUBS
                 path.startsWith("/feed/library") ||
                     path.startsWith("/feed/you") ||
@@ -121,7 +134,8 @@ class VeloWebView(context: Context) : WebView(context) {
             .setInsets(WindowInsetsCompat.Type.ime(), imeInsets)
             .build()
             .toWindowInsets()
-        val fallback = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
             insets.consumeDisplayCutout()
         } else {
             insets
@@ -145,6 +159,7 @@ class VeloWebView(context: Context) : WebView(context) {
         settingsProvider: () -> VeloSettings,
         onAdBlocked: (Int) -> Unit,
         onMediaStateChanged: (MediaPlaybackState) -> Unit,
+        onVideoEnded: () -> Unit,
         onProgressChanged: (Int) -> Unit,
         onNavigationStateChanged: (canGoBack: Boolean, url: String) -> Unit,
         onMainFrameError: (String?) -> Unit,
@@ -159,7 +174,6 @@ class VeloWebView(context: Context) : WebView(context) {
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -183,7 +197,7 @@ class VeloWebView(context: Context) : WebView(context) {
         cookies.setAcceptThirdPartyCookies(this, true)
 
         addJavascriptInterface(
-            VeloJsBridge(onAdBlocked, onMediaStateChanged),
+            VeloJsBridge(onAdBlocked, onMediaStateChanged, onVideoEnded),
             "VeloBridge"
         )
 
@@ -237,7 +251,6 @@ class VeloWebView(context: Context) : WebView(context) {
                     val converted = convertYoutubeIntentToHttps(uri.toString())
                     if (converted != null) {
                         view?.loadUrl(converted)
-                        return true
                     }
                     return true
                 }
@@ -290,7 +303,7 @@ class VeloWebView(context: Context) : WebView(context) {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true && error != null && error.errorCode != ERROR_UNKNOWN) {
-                    onMainFrameError(error.description?.toString() ?: "Unable to connect to YouTube")
+                    onMainFrameError(error.description?.toString() ?: "Không thể kết nối tới YouTube")
                 }
             }
         }
@@ -334,6 +347,13 @@ class VeloWebView(context: Context) : WebView(context) {
             })();
         """.trimIndent()
         evaluateJavascript(js, null)
+    }
+
+    fun setAspectRatio(mode: AspectRatioMode, isFullscreen: Boolean) {
+        evaluateJavascript(
+            "window.__velotubeSetAspectRatio && window.__velotubeSetAspectRatio(${JSONObject.quote(mode.jsValue)}, $isFullscreen);",
+            null
+        )
     }
 
     fun setPipVisualMode(inPip: Boolean) {

@@ -6,7 +6,8 @@
   window.__velotubeCfg = window.__velotubeCfg || {
     adBlock: true,
     backgroundPlay: true,
-    speed: 1.0
+    speed: 1.0,
+    aspectRatio: 'fit'
   };
 
   function notifyBlocked(count) {
@@ -18,9 +19,9 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. uBlock Origin / AdGuard style JSON Pruner (runs at DOCUMENT_START)
-  //    Strips adPlacements, playerAds, adSlots, and feed adSlotRenderer nodes
-  //    before YouTube's player or SPA renders them.
+  // 1. uBlock Origin / AdGuard style JSON Pruner (DOCUMENT_START)
+  //    Strictly scoped to player/watch/next/reel endpoints so feed infinite scroll
+  //    (/browse, /search) stays 100% zero-overhead; feed ads are hidden via CSS.
   // ---------------------------------------------------------------------------
   var AD_KEYS = {
     adPlacements: true,
@@ -54,7 +55,7 @@
   }
 
   function pruneAds(obj, depth) {
-    if (!obj || typeof obj !== 'object' || depth > 14) return 0;
+    if (!obj || typeof obj !== 'object' || depth > 12) return 0;
     var removed = 0;
 
     if (Array.isArray(obj)) {
@@ -113,14 +114,14 @@
   trapGlobalResponse('ytInitialPlayerResponse');
   trapGlobalResponse('ytInitialData');
 
-  var YOUTUBE_API_RE = /\/youtubei\/v1\/(player|get_watch|next|browse|search|reel\/reel_watch_sequence)/;
+  // Deliberately excludes /browse and /search so infinite-scroll feeds load immediately without main-thread JSON stall
+  var YOUTUBE_PLAYER_API_RE = /\/youtubei\/v1\/(player|get_watch|next|reel\/reel_watch_sequence)/;
 
-  // Hook window.fetch
   if (typeof window.fetch === 'function') {
     var origFetch = window.fetch;
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-      if (!window.__velotubeCfg.adBlock || !YOUTUBE_API_RE.test(url)) {
+      if (!window.__velotubeCfg.adBlock || !YOUTUBE_PLAYER_API_RE.test(url)) {
         return origFetch.apply(this, arguments);
       }
       return origFetch.apply(this, arguments).then(function (resp) {
@@ -134,7 +135,7 @@
             text.indexOf('playerAds') === -1 &&
             text.indexOf('adSlots') === -1 &&
             text.indexOf('adSlotRenderer') === -1 &&
-            text.indexOf('promotedSparkles') === -1
+            text.indexOf('adClientParams') === -1
           ) {
             return resp;
           }
@@ -158,7 +159,6 @@
     };
   }
 
-  // Hook XMLHttpRequest for YouTube API responses
   var origXhrOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     this.__vtUrl = typeof url === 'string' ? url : '';
@@ -171,7 +171,7 @@
       configurable: true,
       get: function () {
         var raw = respTextDesc.get.call(this);
-        if (!window.__velotubeCfg.adBlock || !this.__vtUrl || !YOUTUBE_API_RE.test(this.__vtUrl)) {
+        if (!window.__velotubeCfg.adBlock || !this.__vtUrl || !YOUTUBE_PLAYER_API_RE.test(this.__vtUrl)) {
           return raw;
         }
         if (this.__vtCleanedRaw === raw) return this.__vtCleanedOut;
@@ -233,12 +233,15 @@
   } catch (_) {}
 
   // ---------------------------------------------------------------------------
-  // 3. Fallback Ad-Skipper + Playback Speed Lock + Native Media Bridge
+  // 3. Lightweight Player-Scoped Ad-Skipper + Speed Lock + Aspect Ratio + Bridge
+  //    Uses capture-phase media events + player-only MutationObserver (zero feed scroll overhead!)
   // ---------------------------------------------------------------------------
   var wasMutedBeforeAd = null;
   var lastReportedTitle = '';
   var lastReportedPlaying = null;
   var lastReportedWatch = null;
+  var observedPlayerEl = null;
+  var playerClassObserver = null;
 
   function getMainVideo() {
     return document.querySelector('video.html5-main-video') || document.querySelector('video');
@@ -283,6 +286,36 @@
     }
   }
 
+  function applyAspectRatio(mode, isFullscreen) {
+    window.__velotubeCfg.aspectRatio = mode || 'fit';
+    var styleId = 'velotube-aspect-style';
+    var root = document.head || document.documentElement;
+    if (!root) return;
+    var existing = document.getElementById(styleId);
+    if (!isFullscreen || mode === 'fit' || !mode) {
+      if (existing) existing.remove();
+      return;
+    }
+    var fitRule = mode === 'stretch' ? 'fill' : 'cover';
+    var css = [
+      'video.html5-main-video, video.video-stream {',
+      '  width: 100vw !important;',
+      '  height: 100vh !important;',
+      '  left: 0 !important;',
+      '  top: 0 !important;',
+      '  object-fit: ' + fitRule + ' !important;',
+      '}'
+    ].join('\n');
+    if (!existing) {
+      existing = document.createElement('style');
+      existing.id = styleId;
+      root.appendChild(existing);
+    }
+    if (existing.textContent !== css) {
+      existing.textContent = css;
+    }
+  }
+
   function syncMediaStateToNative() {
     try {
       if (!window.VeloBridge || typeof window.VeloBridge.onMediaStateChanged !== 'function') return;
@@ -302,12 +335,25 @@
     } catch (_) {}
   }
 
+  function attachPlayerObserver() {
+    var player = document.querySelector('#movie_player, .html5-video-player');
+    if (!player || player === observedPlayerEl) return;
+    if (playerClassObserver) playerClassObserver.disconnect();
+    observedPlayerEl = player;
+    playerClassObserver = new MutationObserver(function () {
+      enforcePlayerState();
+    });
+    playerClassObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+  }
+
   window.__velotubeUpdateCfg = function (adBlock, backgroundPlay, speed) {
     window.__velotubeCfg.adBlock = !!adBlock;
     window.__velotubeCfg.backgroundPlay = !!backgroundPlay;
     window.__velotubeCfg.speed = Number(speed) || 1.0;
     enforcePlayerState();
   };
+
+  window.__velotubeSetAspectRatio = applyAspectRatio;
 
   window.__velotubeTogglePlay = function () {
     var video = getMainVideo();
@@ -326,48 +372,43 @@
     setTimeout(syncMediaStateToNative, 80);
   };
 
-  function bindVideoListeners() {
-    var video = getMainVideo();
-    if (video && !video.__vtBound) {
-      video.__vtBound = true;
-      ['play', 'pause', 'ended', 'loadedmetadata', 'ratechange'].forEach(function (ev) {
-        video.addEventListener(ev, function () {
-          enforcePlayerState();
-          syncMediaStateToNative();
-        }, { passive: true });
-      });
-    }
-  }
-
-  function startObservers() {
-    bindVideoListeners();
-    enforcePlayerState();
-    syncMediaStateToNative();
-
-    var throttleTimer = null;
-    var observer = new MutationObserver(function () {
-      if (throttleTimer) return;
-      throttleTimer = setTimeout(function () {
-        throttleTimer = null;
-        bindVideoListeners();
+  // Capture-phase media events fire ONLY for <video> elements — zero overhead during feed scroll
+  ['play', 'pause', 'loadedmetadata', 'ratechange'].forEach(function (evName) {
+    document.addEventListener(evName, function (e) {
+      if (e.target && e.target.tagName === 'VIDEO') {
+        attachPlayerObserver();
         enforcePlayerState();
         syncMediaStateToNative();
-      }, 200);
-    });
+      }
+    }, true);
+  });
 
-    if (document.documentElement) {
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class']
-      });
+  document.addEventListener('ended', function (e) {
+    if (e.target && e.target.tagName === 'VIDEO' && !isAdPlaying()) {
+      syncMediaStateToNative();
+      try {
+        if (window.VeloBridge && typeof window.VeloBridge.onVideoEnded === 'function') {
+          window.VeloBridge.onVideoEnded();
+        }
+      } catch (_) {}
     }
-  }
+  }, true);
+
+  window.addEventListener('yt-navigate-finish', function () {
+    attachPlayerObserver();
+    enforcePlayerState();
+    syncMediaStateToNative();
+  });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startObservers, { once: true });
+    document.addEventListener('DOMContentLoaded', function () {
+      attachPlayerObserver();
+      enforcePlayerState();
+      syncMediaStateToNative();
+    }, { once: true });
   } else {
-    startObservers();
+    attachPlayerObserver();
+    enforcePlayerState();
+    syncMediaStateToNative();
   }
 })();

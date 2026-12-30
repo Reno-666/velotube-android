@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Uniform 24dp / 2dp-stroke vector icon set (zero emoji icons, zero 15MB icons-extended bloat).
+ * Uniform 24dp / 2dp-stroke vector icon set (zero emoji icons, zero heavy icon-pack bloat).
  */
 object VeloIcons {
 
@@ -46,6 +46,31 @@ object VeloIcons {
                 verticalLineTo(20f)
                 horizontalLineTo(19f)
                 verticalLineTo(9.5f)
+            }
+        }
+    }
+
+    val Shorts: ImageVector by lazy {
+        strokeIcon("Shorts") {
+            strokePath {
+                moveTo(13.5f, 3f)
+                lineTo(6.5f, 7.2f)
+                curveTo(5.2f, 8f, 5.2f, 9.8f, 6.5f, 10.6f)
+                lineTo(8.5f, 11.8f)
+                lineTo(6.5f, 13f)
+                curveTo(5.2f, 13.8f, 5.2f, 15.6f, 6.5f, 16.4f)
+                lineTo(10.5f, 18.8f)
+                curveTo(11.8f, 19.6f, 13.5f, 19.6f, 14.8f, 18.8f)
+                lineTo(17.5f, 17.2f)
+                curveTo(18.8f, 16.4f, 18.8f, 14.6f, 17.5f, 13.8f)
+                lineTo(15.5f, 12.6f)
+                lineTo(17.5f, 11.4f)
+                curveTo(18.8f, 10.6f, 18.8f, 8.8f, 17.5f, 8f)
+                close()
+                moveTo(10.5f, 10f)
+                lineTo(14.5f, 12f)
+                lineTo(10.5f, 14f)
+                close()
             }
         }
     }
@@ -129,6 +154,106 @@ object VeloIcons {
                 close()
                 moveTo(4f, 4f)
                 lineTo(20f, 20f)
+            }
+        }
+    }
+
+    val Brightness: ImageVector by lazy {
+        strokeIcon("Brightness") {
+            strokePath {
+                moveTo(12f, 16f)
+                arcTo(4f, 4f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 8f)
+                arcTo(4f, 4f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 16f)
+                moveTo(12f, 3f); verticalLineTo(5f)
+                moveTo(12f, 19f); verticalLineTo(21f)
+                moveTo(3f, 12f); horizontalLineTo(5f)
+                moveTo(19f, 12f); horizontalLineTo(21f)
+                moveTo(5.6f, 5.6f); lineTo(7.1f, 7.1f)
+                moveTo(16.9f, 16.9f); lineTo(18.4f, 18.4f)
+                moveTo(18.4f, 5.6f); lineTo(16.9f, 7.1f)
+                moveTo(7.1f, 16.9f); lineTo(5.6f, 18.4f)
+            }
+        }
+    }
+
+    val Volume: ImageVector by lazy {
+        strokeIcon("Volume") {
+            strokePath {
+                moveTo(4f, 9f)
+                horizontalLineTo(8f)
+                lineTo(13f, 5f)
+                verticalLineTo(19f)
+                lineTo(8f, 15f)
+                horizontalLineTo(4f)
+                close()
+                moveTo(16.5f, 8.5f)
+                curveTo(17.8f, 9.8f, 17.8f, 14.2f, 16.5f, 15.5f)
+                moveTo(19.2f, 6.2f)
+                curveTo(21.5f, 8.6f, 21.5f, 15.4f, 19.2f, 17.8f)
+            }
+        }
+    }
+
+    val Timer: ImageVector by lazy {
+        strokeIcon("Timer") {
+            strokePath {
+                moveTo(12f, 21f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 5f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 21f)
+                moveTo(12f, 9f)
+                verticalLineTo(13f)
+                lineTo(15f, 14.5f)
+                moveTo(9f, 2f)
+                horizontalLineTo(15f)
+            }
+        }
+    }
+
+    val AspectRatio: ImageVector by lazy {
+        strokeIcon("AspectRatio") {
+            strokePath {
+                moveTo(3f, 6f)
+                horizontalLineTo(21f)
+                verticalLineTo(18f)
+                horizontalLineTo(3f)
+                close()
+                moveTo(7f, 12f)
+                verticalLineTo(9f)
+                horizontalLineTo(10f)
+                moveTo(17f, 12f)
+                verticalLineTo(15f)
+                horizontalLineTo(14f)
+            }
+        }
+    }
+
+    val Sliders: ImageVector by lazy {
+        strokeIcon("Sliders") {
+            strokePath {
+                moveTo(4f, 7f); horizontalLineTo(20f)
+                moveTo(4f, 17f); horizontalLineTo(20f)
+                moveTo(9f, 4.5f); verticalLineTo(9.5f)
+                moveTo(15f, 14.5f); verticalLineTo(19.5f)
+            }
+        }
+    }
+
+    val Minus: ImageVector by lazy {
+        strokeIcon("Minus") {
+            strokePath {
+                moveTo(6f, 12f)
+                horizontalLineTo(18f)
+            }
+        }
+    }
+
+    val Plus: ImageVector by lazy {
+        strokeIcon("Plus") {
+            strokePath {
+                moveTo(12f, 6f)
+                verticalLineTo(18f)
+                moveTo(6f, 12f)
+                horizontalLineTo(18f)
             }
         }
     }

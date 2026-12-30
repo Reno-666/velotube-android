@@ -38,7 +38,7 @@ class MediaPlaybackService : Service() {
             }
         }
 
-        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Playing in background" }
+        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Đang phát âm thanh nền" }
         val isPlaying = intent?.getBooleanExtra(EXTRA_PLAYING, true) ?: true
         val notification = buildNotification(title, isPlaying)
 
@@ -78,20 +78,20 @@ class MediaPlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val toggleLabel = if (isPlaying) "Pause" else "Play"
+        val toggleLabel = if (isPlaying) "Tạm dừng" else "Phát"
         val toggleIcon = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
-            .setContentText("VeloTube • Background audio")
+            .setContentText("VeloTube • Đang phát nền")
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(toggleIcon, toggleLabel, toggleIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Dừng", stopIntent)
             .build()
     }
 

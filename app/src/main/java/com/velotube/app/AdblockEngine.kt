@@ -5,7 +5,6 @@ import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
@@ -133,11 +132,10 @@ class AdblockEngine {
         val snapshot = snapshotRef.get()
         if (snapshot.totalRuleCount == 0) return false
 
-        val parsed = parseUrlFast(urlString) ?: return false
-        val host = parsed.host
+        val host = extractHostFast(urlString) ?: return false
         if (host.isEmpty()) return false
 
-        // Safety: never block Google Sign-In, thumbnails, fonts, or static core scripts
+        // Fast-path: never block Google Sign-In, thumbnails, fonts, or static core scripts
         if (matchesHostSet(host, PROTECTED_HOSTS)) return false
         if (matchesHostSet(host, snapshot.allowedHosts)) return false
 
@@ -147,7 +145,16 @@ class AdblockEngine {
             return true
         }
 
-        val fullLower = parsed.normalizedUrl
+        // Fast-path: skip scanning URL path rules when host isn't YouTube/Google ad infra
+        if (!isCoreYoutubeHost &&
+            !hostMatchesSuffix(host, "doubleclick.net") &&
+            !hostMatchesSuffix(host, "googlesyndication.com") &&
+            !hostMatchesSuffix(host, "googleadservices.com")
+        ) {
+            return false
+        }
+
+        val fullLower = urlString.lowercase(Locale.ROOT)
         for (rule in snapshot.urlRules) {
             if (rule.hostSuffix != null && !hostMatchesSuffix(host, rule.hostSuffix)) {
                 continue
@@ -348,16 +355,19 @@ class AdblockEngine {
             lower.contains("googleadservices.com")
     }
 
-    private data class ParsedUrl(val host: String, val normalizedUrl: String)
-
-    private fun parseUrlFast(urlString: String): ParsedUrl? {
-        return try {
-            val uri = URI(urlString)
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-            ParsedUrl(host = host, normalizedUrl = urlString.lowercase(Locale.ROOT))
-        } catch (_: Exception) {
-            null
+    private fun extractHostFast(urlString: String): String? {
+        val schemeIdx = urlString.indexOf("://")
+        if (schemeIdx < 0) return null
+        val start = schemeIdx + 3
+        if (start >= urlString.length) return null
+        var end = start
+        while (end < urlString.length) {
+            val c = urlString[end]
+            if (c == '/' || c == '?' || c == '#' || c == ':') break
+            end++
         }
+        if (end <= start) return null
+        return urlString.substring(start, end).lowercase(Locale.ROOT)
     }
 
     companion object {

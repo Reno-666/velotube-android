@@ -23,7 +23,7 @@
 
   // Always-on structural layout fixes:
   // 1) Hide YouTube's duplicate bottom pivot bar (replaced by VeloTube's single native glass dock)
-  // 2) Prevent stale horizontal safe-area-inset-left after exiting landscape fullscreen on punch-hole phones
+  // 2) Prevent stale horizontal safe-area-inset-left after exiting landscape fullscreen
   // 3) Full-bleed Picture-in-Picture player mode
   var BASE_LAYOUT_CSS = [
     ':root { --ytm-pivot-bar-height: 0px !important; }',
@@ -38,7 +38,6 @@
     '    margin-right: 0px !important;',
     '  }',
     '}',
-    '/* Clean Picture-in-Picture full-bleed player mode */',
     'html.velotube-pip-mode, html.velotube-pip-mode body {',
     '  overflow: hidden !important;',
     '  background: #000000 !important;',
@@ -65,37 +64,59 @@
     '}'
   ].join('\n');
 
+  // Signature "VeloTube Cinema" Obsidian + Liquid Glass + Crimson identity
+  // GPU-friendly rules only (no heavy shadows or scroll-janking selectors)
   var GLASS_CINEMATIC_CSS = [
     ':root, html, body, ytm-app, ytm-browse, ytm-watch, ytm-search, .page-container {',
-    '  background-color: #000000 !important;',
+    '  background-color: #030306 !important;',
     '  color: #F8FAFC !important;',
+    '  color-scheme: dark !important;',
     '}',
+    '/* Frosted obsidian top bar with subtle crimson-indigo light hairline */',
     'ytm-mobile-topbar-renderer {',
-    '  background: rgba(8, 8, 12, 0.78) !important;',
-    '  backdrop-filter: blur(20px) saturate(160%) !important;',
-    '  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;',
+    '  background: rgba(6, 6, 11, 0.82) !important;',
+    '  backdrop-filter: blur(22px) saturate(165%) !important;',
+    '  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;',
-    '  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45) !important;',
+    '  box-shadow: 0 1px 0 rgba(225, 29, 72, 0.25) !important;',
     '}',
     'ytm-feed-filter-chip-bar-renderer, .chip-bar-container {',
-    '  background: rgba(8, 8, 12, 0.74) !important;',
+    '  background: rgba(6, 6, 11, 0.78) !important;',
     '  backdrop-filter: blur(18px) !important;',
     '  -webkit-backdrop-filter: blur(18px) !important;',
     '  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;',
+    '  padding-top: 4px !important;',
+    '  padding-bottom: 4px !important;',
     '}',
+    '/* Smoked glass category pills with luminous crimson active state */',
     'ytm-chip-cloud-chip-renderer .chip-container {',
-    '  background: rgba(255, 255, 255, 0.07) !important;',
-    '  border: 1px solid rgba(255, 255, 255, 0.10) !important;',
+    '  background: rgba(255, 255, 255, 0.06) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.11) !important;',
     '  border-radius: 999px !important;',
-    '  color: #E2E8F0 !important;',
+    '  color: #CBD5E1 !important;',
+    '  font-weight: 500 !important;',
     '}',
     'ytm-chip-cloud-chip-renderer[aria-selected="true"] .chip-container,',
     'ytm-chip-cloud-chip-renderer .chip-container.selected {',
-    '  background: #E11D48 !important;',
-    '  border-color: #FB7185 !important;',
+    '  background: linear-gradient(135deg, #E11D48, #BE123C) !important;',
+    '  border-color: rgba(251, 113, 133, 0.75) !important;',
     '  color: #FFFFFF !important;',
+    '  box-shadow: 0 2px 12px rgba(225, 29, 72, 0.38) !important;',
     '}',
-    'ytm-video-with-context-renderer, ytm-rich-item-renderer, ytm-compact-video-renderer {',
+    '/* Signature elevated obsidian cinema cards with breathing room */',
+    'ytm-rich-item-renderer, ytm-browse ytm-video-with-context-renderer, ytm-search ytm-video-with-context-renderer {',
+    '  display: block !important;',
+    '  margin: 10px 12px !important;',
+    '  padding: 8px 8px 10px 8px !important;',
+    '  border-radius: 20px !important;',
+    '  background: linear-gradient(180deg, #111118 0%, #09090D 100%) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.08) !important;',
+    '  overflow: hidden !important;',
+    '}',
+    'ytm-rich-item-renderer ytm-video-with-context-renderer {',
+    '  margin: 0 !important;',
+    '  padding: 0 !important;',
+    '  border: none !important;',
     '  background: transparent !important;',
     '}',
     'ytm-thumbnail-cover, .video-thumbnail-container-large, .video-thumbnail-container-compact {',
@@ -103,32 +124,61 @@
     '  overflow: hidden !important;',
     '  border: 1px solid rgba(255, 255, 255, 0.07) !important;',
     '}',
+    '/* Liquid-glass duration badges */',
+    'ytm-thumbnail-overlay-time-status-renderer, .badge-shape-wiz--thumbnail-default {',
+    '  background: rgba(8, 8, 14, 0.78) !important;',
+    '  backdrop-filter: blur(8px) !important;',
+    '  -webkit-backdrop-filter: blur(8px) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.16) !important;',
+    '  border-radius: 8px !important;',
+    '  color: #F8FAFC !important;',
+    '  font-variant-numeric: tabular-nums !important;',
+    '}',
+    '/* Editorial typography & subtle rose-tinted avatar rings */',
+    '.media-item-headline, h3.media-item-headline, .slim-video-information-title {',
+    '  letter-spacing: -0.015em !important;',
+    '  color: #F8FAFC !important;',
+    '}',
+    '.media-item-metadata, .ytm-badge-and-byline-renderer {',
+    '  color: #94A3B8 !important;',
+    '}',
+    'ytm-profile-icon.channel-thumbnail-icon, .yt-spec-avatar-shape img {',
+    '  border: 1.5px solid rgba(244, 63, 94, 0.35) !important;',
+    '  border-radius: 999px !important;',
+    '}',
+    '/* Watch page elevated glass action & comment panels */',
+    'ytm-slim-video-information-renderer, ytm-slim-owner-renderer, ytm-comments-entry-point-header-renderer {',
+    '  background: #0D0D13 !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.07) !important;',
+    '  border-radius: 16px !important;',
+    '  margin: 8px 10px !important;',
+    '}',
+    'ytm-slim-video-action-bar-renderer button, .slim-video-action-bar-actions button {',
+    '  background: rgba(255, 255, 255, 0.07) !important;',
+    '  border: 1px solid rgba(255, 255, 255, 0.09) !important;',
+    '  border-radius: 999px !important;',
+    '}',
+    '/* Luminous crimson player progress & scrubber */',
     '.ytp-play-progress, .ytp-swatch-background-color {',
     '  background: linear-gradient(90deg, #E11D48, #FB7185) !important;',
     '}',
     '.ytp-scrubber-button {',
     '  background: #F43F5E !important;',
-    '  box-shadow: 0 0 10px rgba(225, 29, 72, 0.7) !important;',
-    '}',
-    'ytm-slim-video-action-bar-renderer, .slim-video-action-bar-actions button {',
-    '  border-radius: 999px !important;',
+    '  box-shadow: 0 0 12px rgba(225, 29, 72, 0.78) !important;',
     '}',
     '.ytm-bottom-sheet-container, ytm-menu-renderer {',
-    '  background: rgba(14, 14, 20, 0.94) !important;',
+    '  background: rgba(12, 12, 18, 0.95) !important;',
     '  backdrop-filter: blur(24px) !important;',
     '  -webkit-backdrop-filter: blur(24px) !important;',
     '  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;',
     '}'
   ].join('\n');
 
+  // Lightweight direct-tag Shorts hiding (no expensive :has() scan on every scroll card)
   var HIDE_SHORTS_CSS = [
     'ytm-reel-shelf-renderer,',
     'ytm-shorts-lockup-view-model,',
-    'ytm-rich-section-renderer:has(ytm-reel-shelf-renderer),',
-    'ytm-rich-section-renderer:has(a[href*="/shorts/"]),',
-    'grid-shelf-view-model:has(a[href*="/shorts/"]),',
-    'ytm-video-with-context-renderer:has(a[href*="/shorts/"]),',
-    'ytm-compact-video-renderer:has(a[href*="/shorts/"]) {',
+    'ytm-pivot-bar-item-renderer[aria-label*="Shorts"] {',
     '  display: none !important;',
     '}'
   ].join('\n');
@@ -142,13 +192,10 @@
     'ytm-clarification-renderer,',
     '.mobile-topbar-header-endpoint[href*="redirect"],',
     '.upsell-dialog-renderer,',
-    'tp-yt-paper-dialog:has(ytm-mealbar-promo-renderer),',
     'ytm-open-app-button-renderer,',
     'ytm-mobile-topbar-renderer a[href*="open_app"],',
     'ytm-mobile-topbar-renderer a[href*="redirect_app_store"],',
-    'ytm-mobile-topbar-renderer a[href^="intent:"],',
-    'ytm-mobile-topbar-renderer button-view-model:has(a[href*="open_app"]),',
-    'ytm-mobile-topbar-renderer button-view-model:has(a[href^="intent:"]) {',
+    'ytm-mobile-topbar-renderer a[href^="intent:"] {',
     '  display: none !important;',
     '}'
   ].join('\n');
@@ -163,10 +210,13 @@
   ];
 
   var hideBannersEnabled = true;
+  var observedTopbar = null;
+  var topbarObserver = null;
 
   function cleanTopbarOpenApp() {
     var topbar = document.querySelector('ytm-mobile-topbar-renderer');
     if (!topbar) return;
+    attachTopbarObserver(topbar);
     var candidates = topbar.querySelectorAll('button, a, ytm-button-renderer, button-view-model');
     for (var i = 0; i < candidates.length; i++) {
       var el = candidates[i];
@@ -189,6 +239,17 @@
         }
       }
     }
+  }
+
+  // Strictly scoped to topbar only (never documentElement) so feed scrolling stays 60fps
+  function attachTopbarObserver(topbar) {
+    if (topbar === observedTopbar) return;
+    if (topbarObserver) topbarObserver.disconnect();
+    observedTopbar = topbar;
+    topbarObserver = new MutationObserver(function () {
+      cleanTopbarOpenApp();
+    });
+    topbarObserver.observe(topbar, { childList: true, subtree: true });
   }
 
   window.__velotubeApplyVisuals = function (glassTheme, hideShorts, hideBanners, cosmeticCss) {
@@ -226,16 +287,5 @@
     }
   };
 
-  // Keep Open App pill hidden across YouTube SPA header re-renders
-  if (!window.__velotubeTopbarObs && document.documentElement) {
-    var topbarTimer = null;
-    window.__velotubeTopbarObs = new MutationObserver(function () {
-      if (topbarTimer) return;
-      topbarTimer = setTimeout(function () {
-        topbarTimer = null;
-        cleanTopbarOpenApp();
-      }, 250);
-    });
-    window.__velotubeTopbarObs.observe(document.documentElement, { childList: true, subtree: true });
-  }
+  window.addEventListener('yt-navigate-finish', cleanTopbarOpenApp);
 })();

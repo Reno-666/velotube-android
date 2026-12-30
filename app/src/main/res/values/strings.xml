@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">VeloTube</string>
-    <string name="notification_channel_playback">Background Playback</string>
-    <string name="notification_channel_desc">Keeps YouTube audio active in the background</string>
-    <string name="pip_action_toggle">Play / Pause</string>
+    <string name="notification_channel_playback">Phát âm thanh nền</string>
+    <string name="notification_channel_desc">Giữ âm thanh YouTube tiếp tục phát khi thoát ứng dụng hoặc tắt màn hình</string>
+    <string name="pip_action_toggle">Phát / Tạm dừng</string>
 </resources>

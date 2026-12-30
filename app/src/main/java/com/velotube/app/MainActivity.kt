@@ -13,8 +13,12 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
@@ -41,7 +45,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.velotube.app.ui.FullscreenCinemaOverlay
 import com.velotube.app.ui.GlassBottomDock
 import com.velotube.app.ui.OfflineErrorOverlay
 import com.velotube.app.ui.VeloColors
@@ -59,12 +66,15 @@ import com.velotube.app.ui.VeloTubeTheme
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var settingsStore: SettingsStore
+    private lateinit var audioManager: AudioManager
     private val adblockEngine = AdblockEngine()
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val blockedAtomic = AtomicInteger(0)
 
     private var webView: VeloWebView? = null
@@ -83,9 +93,29 @@ class MainActivity : ComponentActivity() {
     private var filterStatusMessage by mutableStateOf<String?>(null)
     private var mainFrameError by mutableStateOf<String?>(null)
 
+    // Fullscreen Cinema HUD & Sleep Timer state
+    private var screenBrightness by mutableFloatStateOf(0.5f)
+    private var mediaVolume by mutableFloatStateOf(0.5f)
+    private var sleepTimerOption by mutableStateOf(SleepTimerOption.OFF)
+    private var sleepRemainingSec by mutableLongStateOf(0L)
+
+    private val sleepTickRunnable = object : Runnable {
+        override fun run() {
+            if (sleepTimerOption == SleepTimerOption.OFF || sleepTimerOption == SleepTimerOption.END_OF_VIDEO) {
+                return
+            }
+            if (sleepRemainingSec <= 1L) {
+                triggerSleepTimerExpiry()
+            } else {
+                sleepRemainingSec -= 1L
+                mainHandler.postDelayed(this, 1_000L)
+            }
+        }
+    }
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Notification permission is optional; background playback still runs. */ }
+    ) { /* Quyền thông báo là tùy chọn; phát nền vẫn hoạt động bình thường. */ }
 
     private val mediaControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -109,6 +139,9 @@ class MainActivity : ComponentActivity() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        syncSystemMediaAndBrightness()
 
         settingsStore = SettingsStore(this)
         appSettings = settingsStore.load()
@@ -180,6 +213,11 @@ class MainActivity : ComponentActivity() {
                                                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                                                 }
                                             },
+                                            onVideoEnded = {
+                                                if (sleepTimerOption == SleepTimerOption.END_OF_VIDEO) {
+                                                    triggerSleepTimerExpiry()
+                                                }
+                                            },
                                             onProgressChanged = { progress -> loadProgress = progress },
                                             onNavigationStateChanged = { _, url ->
                                                 activeTab = NavTab.fromUrl(url)
@@ -211,6 +249,8 @@ class MainActivity : ComponentActivity() {
                                 activeTab = activeTab,
                                 settings = appSettings,
                                 blockedCount = blockedCount,
+                                sleepTimerOption = sleepTimerOption,
+                                sleepRemainingSec = sleepRemainingSec,
                                 onSelectTab = { tab ->
                                     activeTab = tab
                                     webView?.navigateTab(tab)
@@ -221,17 +261,42 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Fullscreen HTML5 video container
+                    // Fullscreen HTML5 video container + Liquid-Glass Cinema HUD
                     fullscreenView?.let { customVideoView ->
-                        AndroidView(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(VeloColors.OledBlack),
-                            factory = {
-                                (customVideoView.parent as? ViewGroup)?.removeView(customVideoView)
-                                customVideoView
-                            }
-                        )
+                                .background(VeloColors.OledBlack)
+                        ) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = {
+                                    (customVideoView.parent as? ViewGroup)?.removeView(customVideoView)
+                                    customVideoView
+                                }
+                            )
+                            FullscreenCinemaOverlay(
+                                brightness = screenBrightness,
+                                volume = mediaVolume,
+                                aspectRatioMode = appSettings.aspectRatioMode,
+                                sleepTimerOption = sleepTimerOption,
+                                sleepRemainingSec = sleepRemainingSec,
+                                onSetBrightness = { applyBrightness(it) },
+                                onAdjustBrightness = { delta -> applyBrightness(screenBrightness + delta) },
+                                onSetVolume = { applyVolumeFraction(it) },
+                                onAdjustVolume = { steps -> stepVolume(steps) },
+                                onCycleAspectRatio = {
+                                    applySettings(
+                                        appSettings.copy(aspectRatioMode = appSettings.aspectRatioMode.next())
+                                    )
+                                },
+                                onCycleSleepTimer = { setSleepTimer(sleepTimerOption.next()) },
+                                onEnterPip = {
+                                    exitFullscreen()
+                                    enterPipMode()
+                                }
+                            )
+                        }
                     }
 
                     if (showControlSheet && !hideChrome) {
@@ -241,8 +306,11 @@ class MainActivity : ComponentActivity() {
                             loadedRulesCount = loadedRulesCount,
                             isRefreshingFilters = isRefreshingFilters,
                             filterStatusMessage = filterStatusMessage,
+                            sleepTimerOption = sleepTimerOption,
+                            sleepRemainingSec = sleepRemainingSec,
                             onDismiss = { showControlSheet = false },
                             onUpdateSettings = { updated -> applySettings(updated) },
+                            onSelectSleepTimer = { opt -> setSleepTimer(opt) },
                             onRefreshFilters = { refreshFilterLists(appSettings.filterSource) },
                             onEnterPip = { enterPipMode() },
                             onReloadPage = { webView?.reload() }
@@ -264,6 +332,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         webView?.onResume()
         webView?.resumeTimers()
+        syncSystemMediaAndBrightness()
         updatePipParams()
         syncBackgroundService()
     }
@@ -284,6 +353,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(sleepTickRunnable)
         MediaPlaybackService.stop(this)
         runCatching { unregisterReceiver(mediaControlReceiver) }
         webView?.destroy()
@@ -304,6 +374,75 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (fullscreenView == null && !isInPip) {
+            window.decorView.requestApplyInsets()
+            webView?.post { webView?.resetViewportLayout() }
+        }
+    }
+
+    private fun syncSystemMediaAndBrightness() {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        mediaVolume = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
+
+        val winBrightness = window.attributes.screenBrightness
+        if (winBrightness in 0.01f..1.0f) {
+            screenBrightness = winBrightness
+        } else {
+            val sysRaw = runCatching {
+                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+            }.getOrDefault(128)
+            screenBrightness = (sysRaw / 255f).coerceIn(0.05f, 1.0f)
+        }
+    }
+
+    private fun applyBrightness(target: Float) {
+        val clamped = target.coerceIn(0.05f, 1.0f)
+        screenBrightness = clamped
+        window.attributes = window.attributes.apply {
+            screenBrightness = clamped
+        }
+    }
+
+    private fun applyVolumeFraction(target: Float) {
+        val clamped = target.coerceIn(0f, 1f)
+        mediaVolume = clamped
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val targetIndex = (clamped * maxVol).roundToInt().coerceIn(0, maxVol)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+    }
+
+    private fun stepVolume(deltaSteps: Int) {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val next = (curVol + deltaSteps).coerceIn(0, maxVol)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+        mediaVolume = next.toFloat() / maxVol.toFloat()
+    }
+
+    private fun setSleepTimer(option: SleepTimerOption) {
+        mainHandler.removeCallbacks(sleepTickRunnable)
+        sleepTimerOption = option
+        val mins = option.minutes
+        if (mins != null && mins > 0) {
+            sleepRemainingSec = mins * 60L
+            mainHandler.postDelayed(sleepTickRunnable, 1_000L)
+        } else {
+            sleepRemainingSec = 0L
+        }
+    }
+
+    private fun triggerSleepTimerExpiry() {
+        mainHandler.removeCallbacks(sleepTickRunnable)
+        sleepTimerOption = SleepTimerOption.OFF
+        sleepRemainingSec = 0L
+        webView?.pausePlayback()
+        MediaPlaybackService.stop(this)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     private fun syncBackgroundService() {
         if (!isFinishing && appSettings.backgroundPlay && mediaState.isPlaying) {
             runCatching {
@@ -321,6 +460,7 @@ class MainActivity : ComponentActivity() {
         appSettings = updated
         settingsStore.save(updated)
         webView?.syncLiveSettings(updated, adblockEngine.currentSnapshot.cosmeticCss)
+        webView?.setAspectRatio(updated.aspectRatioMode, fullscreenView != null)
         updatePipParams()
         syncBackgroundService()
 
@@ -355,7 +495,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshFilterLists(source: FilterSource) {
         if (isRefreshingFilters) return
         isRefreshingFilters = true
-        filterStatusMessage = "Downloading ${source.label} rules..."
+        filterStatusMessage = "Đang tải bộ lọc ${source.label}..."
 
         ioExecutor.execute {
             val result = adblockEngine.refreshFromNetwork(
@@ -370,10 +510,10 @@ class MainActivity : ComponentActivity() {
                     val updated = appSettings.copy(lastFilterUpdateMs = System.currentTimeMillis())
                     appSettings = updated
                     settingsStore.save(updated)
-                    filterStatusMessage = "Updated ${source.label} (${snap.totalRuleCount} active rules)"
+                    filterStatusMessage = "Đã cập nhật ${source.label} (${snap.totalRuleCount} luật hoạt động)"
                     webView?.syncLiveSettings(updated, snap.cosmeticCss)
                 }.onFailure { err ->
-                    filterStatusMessage = "Update failed (using built-in rules): ${err.message}"
+                    filterStatusMessage = "Cập nhật thất bại (dùng bộ lọc có sẵn): ${err.message}"
                 }
             }
         }
@@ -383,20 +523,14 @@ class MainActivity : ComponentActivity() {
         return File(filesDir, "filters_${source.name.lowercase()}.txt")
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (fullscreenView == null && !isInPip) {
-            window.decorView.requestApplyInsets()
-            webView?.post { webView?.resetViewportLayout() }
-        }
-    }
-
     private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
         fullscreenCallback?.onCustomViewHidden()
+        syncSystemMediaAndBrightness()
         fullscreenView = view
         fullscreenCallback = callback
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         setSystemBarsVisible(false)
+        webView?.post { webView?.setAspectRatio(appSettings.aspectRatioMode, true) }
     }
 
     private fun exitFullscreen() {
@@ -406,6 +540,8 @@ class MainActivity : ComponentActivity() {
         cb?.onCustomViewHidden()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setSystemBarsVisible(true)
+        // Restore portrait video fit so watch-page mini player is never cropped
+        webView?.setAspectRatio(AspectRatioMode.FIT, false)
         window.decorView.requestApplyInsets()
         webView?.post { webView?.resetViewportLayout() }
         webView?.postDelayed({ webView?.resetViewportLayout() }, 150L)
