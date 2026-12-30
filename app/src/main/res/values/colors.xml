@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oled_black">#000000</color>
+    <color name="crimson_accent">#E11D48</color>
+    <color name="obsidian_surface">#0C0C0D</color>
+</resources>
