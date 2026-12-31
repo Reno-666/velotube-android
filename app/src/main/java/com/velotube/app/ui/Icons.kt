@@ -195,20 +195,19 @@ object VeloIcons {
         }
     }
 
-    val Pin: ImageVector by lazy {
-        strokeIcon("Pin") {
+    val Sliders: ImageVector by lazy {
+        strokeIcon("Sliders") {
             strokePath {
-                moveTo(12f, 17f)
-                verticalLineTo(22f)
-                moveTo(8f, 4f)
-                horizontalLineTo(16f)
-                lineTo(15f, 10f)
-                lineTo(18f, 13f)
-                verticalLineTo(15f)
-                horizontalLineTo(6f)
-                verticalLineTo(13f)
-                lineTo(9f, 10f)
-                close()
+                moveTo(4f, 7f); horizontalLineTo(10f)
+                moveTo(14f, 7f); horizontalLineTo(20f)
+                moveTo(12f, 9.5f)
+                arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 4.5f)
+                arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 9.5f)
+                moveTo(4f, 17f); horizontalLineTo(14f)
+                moveTo(18f, 17f); horizontalLineTo(20f)
+                moveTo(16f, 19.5f)
+                arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 16f, 14.5f)
+                arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 16f, 19.5f)
             }
         }
     }
