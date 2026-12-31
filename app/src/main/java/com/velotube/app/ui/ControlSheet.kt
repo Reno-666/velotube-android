@@ -292,30 +292,12 @@ fun VeloControlSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header with VeloTube Prism Emblem
+            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(palette.accentPrimary, palette.accentSecondary)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Sparkles,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Bảng điều khiển VeloTube",
@@ -345,7 +327,7 @@ fun VeloControlSheet(
                 }
             }
 
-            // Section 1: Giao diện & Bảng màu VeloTube Studio (elevated right to top for quick customization!)
+            // Section 1: Giao diện & Bảng màu VeloTube Studio
             SheetSectionCard(title = "Giao diện VeloTube Studio") {
                 Text(
                     text = "Bảng màu chủ đề",
@@ -371,7 +353,7 @@ fun VeloControlSheet(
                     icon = VeloIcons.Sparkles,
                     iconTint = palette.accentHighlight,
                     title = "Phong cách VeloTube Studio",
-                    subtitle = "Thanh tiêu đề VeloTube, thẻ video viền sáng nổi khối, bảng màu sống động",
+                    subtitle = "Thẻ video bo khung nổi khối, chip gradient & bảng màu sống động",
                     checked = settings.cinematicGlassTheme,
                     onCheckedChange = { onUpdateSettings(settings.copy(cinematicGlassTheme = it)) }
                 )

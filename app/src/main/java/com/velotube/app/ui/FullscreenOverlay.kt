@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,7 +54,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.velotube.app.AspectRatioMode
 import com.velotube.app.SleepTimerOption
 import com.velotube.app.VideoQuality
@@ -74,14 +75,14 @@ fun formatCountdown(seconds: Long): String {
 
 private enum class ActiveMeter { NONE, BRIGHTNESS, VOLUME }
 
-private const val HUD_INTERACTION_GRACE_MS = 5_500L
+private const val HUD_AUTO_HIDE_MS = 3_000L
+private const val HUD_TAP_GRACE_MS = 2_800L
 
 /**
- * Ergonomic Liquid-Glass Fullscreen Cinema HUD (v1.3.0):
- * - Fixes premature auto-hide when tapping/holding Volume/Brightness controls:
- *   ignores YouTube's WebView autohide signal for 5.5s after any HUD interaction (or indefinitely when pinned).
- * - Supports press-and-hold auto-repeat on `-` / `+` buttons + 1-tap Volume Mute toggle + Pin toggle.
- * - Left/right edge vertical swipe strips adjust Brightness & Volume smoothly anytime.
+ * Slim Vertical Fullscreen Cinema HUD (v1.3.1):
+ * - Docked vertically along the left edge so it never blocks top/center video content or clips.
+ * - Never auto-hides while holding/tapping `-`/`+`, and ALWAYS auto-hides 3s after inactivity.
+ * - Supports press-and-hold auto-repeat, 1-tap Volume Mute, and edge vertical swipe gestures.
  */
 @Composable
 fun FullscreenCinemaOverlay(
@@ -103,7 +104,7 @@ fun FullscreenCinemaOverlay(
 ) {
     val palette = LocalVeloPalette.current
     var hudVisible by remember { mutableStateOf(false) }
-    var isHudPinned by remember { mutableStateOf(false) }
+    var isHoldingControl by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var lastHudInteractionMs by remember { mutableLongStateOf(0L) }
     var activeMeter by remember { mutableStateOf(ActiveMeter.NONE) }
@@ -116,30 +117,30 @@ fun FullscreenCinemaOverlay(
         interactionTick++
     }
 
-    // Sync with YouTube controls WITHOUT abruptly hiding while the user is actively adjusting controls!
+    // Sync with YouTube controls without cutting off an active tap/hold adjustment
     LaunchedEffect(playerControlsVisible) {
         if (playerControlsVisible) {
             hudVisible = true
             interactionTick++
-        } else if (!isHudPinned) {
+        } else if (!isHoldingControl) {
             val elapsedSinceTap = SystemClock.uptimeMillis() - lastHudInteractionMs
-            if (elapsedSinceTap >= HUD_INTERACTION_GRACE_MS) {
+            if (elapsedSinceTap >= HUD_TAP_GRACE_MS) {
                 hudVisible = false
             }
         }
     }
 
-    // Auto-hide 5.5 seconds after the LAST tap/hold unless the user pinned the HUD
-    LaunchedEffect(hudVisible, interactionTick, isHudPinned) {
-        if (hudVisible && !isHudPinned) {
-            delay(HUD_INTERACTION_GRACE_MS)
+    // Guaranteed auto-hide 3 seconds after last interaction (paused only while finger holds button)
+    LaunchedEffect(hudVisible, interactionTick, isHoldingControl) {
+        if (hudVisible && !isHoldingControl) {
+            delay(HUD_AUTO_HIDE_MS)
             hudVisible = false
         }
     }
 
     LaunchedEffect(activeMeter, meterTick) {
         if (activeMeter != ActiveMeter.NONE) {
-            delay(1_400L)
+            delay(1_200L)
             activeMeter = ActiveMeter.NONE
         }
     }
@@ -149,30 +150,32 @@ fun FullscreenCinemaOverlay(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout)
     ) {
-        // Left edge vertical swipe strip -> Brightness
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(46.dp)
-                .fillMaxHeight(0.62f)
-                .pointerInput(brightness) {
-                    var current = brightness
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            current = brightness
-                            activeMeter = ActiveMeter.BRIGHTNESS
-                            meterTick++
-                        },
-                        onVerticalDrag = { _, dragAmount ->
-                            val delta = -dragAmount / (size.height.coerceAtLeast(240) * 0.9f)
-                            current = (current + delta).coerceIn(0.05f, 1.0f)
-                            onSetBrightness(current)
-                            activeMeter = ActiveMeter.BRIGHTNESS
-                            meterTick++
-                        }
-                    )
-                }
-        )
+        // Left edge vertical swipe strip -> Brightness (active when vertical HUD is hidden)
+        if (!hudVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(46.dp)
+                    .fillMaxHeight(0.62f)
+                    .pointerInput(brightness) {
+                        var current = brightness
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                current = brightness
+                                activeMeter = ActiveMeter.BRIGHTNESS
+                                meterTick++
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                val delta = -dragAmount / (size.height.coerceAtLeast(240) * 0.9f)
+                                current = (current + delta).coerceIn(0.05f, 1.0f)
+                                onSetBrightness(current)
+                                activeMeter = ActiveMeter.BRIGHTNESS
+                                meterTick++
+                            }
+                        )
+                    }
+            )
+        }
 
         // Right edge vertical swipe strip -> Volume
         Box(
@@ -199,14 +202,14 @@ fun FullscreenCinemaOverlay(
                 }
         )
 
-        // Floating vertical meter for Brightness (left)
+        // Floating vertical meter for Brightness (offset clear of vertical rail when HUD is open)
         AnimatedVisibility(
             visible = activeMeter == ActiveMeter.BRIGHTNESS,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 20.dp)
+                .padding(start = if (hudVisible) 76.dp else 20.dp)
         ) {
             VerticalGlassMeter(
                 icon = VeloIcons.Brightness,
@@ -216,7 +219,7 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Floating vertical meter for Volume (right)
+        // Floating vertical meter for Volume (right edge)
         AnimatedVisibility(
             visible = activeMeter == ActiveMeter.VOLUME,
             enter = fadeIn(),
@@ -233,71 +236,91 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        val timerBadge = when {
-            sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết video"
+        val qualityShort = when (videoQuality) {
+            VideoQuality.AUTO -> "Auto"
+            VideoQuality.BEST -> "Max"
+            else -> videoQuality.label
+        }
+        val aspectShort = when (aspectRatioMode) {
+            AspectRatioMode.FIT -> "Vừa"
+            AspectRatioMode.FILL -> "Đầy"
+            AspectRatioMode.STRETCH -> "Giãn"
+        }
+        val timerShort = when {
+            sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết"
             sleepTimerOption != SleepTimerOption.OFF && sleepRemainingSec > 0 -> formatCountdown(sleepRemainingSec)
-            else -> null
+            else -> "Hẹn"
         }
 
+        // Slim vertical glass rail docked on the left side
         AnimatedVisibility(
             visible = hudVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 10.dp, start = 12.dp, end = 176.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = palette.glassDock.copy(alpha = 0.90f),
                 border = BorderStroke(
                     width = 1.dp,
-                    brush = Brush.horizontalGradient(
+                    brush = Brush.verticalGradient(
                         listOf(
                             palette.accentPrimary.copy(alpha = 0.55f),
-                            palette.accentSecondary.copy(alpha = 0.55f),
-                            Color(0x38FFFFFF)
+                            palette.accentSecondary.copy(alpha = 0.50f),
+                            Color(0x33FFFFFF)
                         )
                     )
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .width(56.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Brightness stepper (tap or press-and-hold)
-                    RepeatableInlineStepper(
+                    // Brightness vertical stepper (+ / value / -)
+                    VerticalRepeatableStepper(
                         icon = VeloIcons.Brightness,
                         iconTint = VeloColors.AmberWarn,
                         valueText = "${(brightness * 100f).roundToInt()}%",
-                        decrementDesc = "Giảm độ sáng",
                         incrementDesc = "Tăng độ sáng",
+                        decrementDesc = "Giảm độ sáng",
+                        onHoldChanged = { holding ->
+                            isHoldingControl = holding
+                            if (!holding) markHudActive()
+                        },
                         onCenterClick = { markHudActive() },
-                        onDecrement = {
-                            onAdjustBrightness(-0.08f)
+                        onIncrement = {
+                            onAdjustBrightness(0.08f)
                             activeMeter = ActiveMeter.BRIGHTNESS
                             meterTick++
                             markHudActive()
                         },
-                        onIncrement = {
-                            onAdjustBrightness(0.08f)
+                        onDecrement = {
+                            onAdjustBrightness(-0.08f)
                             activeMeter = ActiveMeter.BRIGHTNESS
                             meterTick++
                             markHudActive()
                         }
                     )
 
-                    HudDivider()
+                    VerticalRailDivider()
 
-                    // Volume stepper (tap or press-and-hold, tap center icon to instant Mute/Unmute)
-                    RepeatableInlineStepper(
+                    // Volume vertical stepper (+ / value with 1-tap mute / -)
+                    VerticalRepeatableStepper(
                         icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
                         iconTint = if (volume <= 0.001f) VeloColors.TextMuted else palette.accentHighlight,
                         valueText = "${(volume * 100f).roundToInt()}%",
-                        decrementDesc = "Giảm âm lượng",
                         incrementDesc = "Tăng âm lượng",
+                        decrementDesc = "Giảm âm lượng",
+                        onHoldChanged = { holding ->
+                            isHoldingControl = holding
+                            if (!holding) markHudActive()
+                        },
                         onCenterClick = {
                             if (volume > 0.01f) {
                                 volumeBeforeMute = volume
@@ -309,25 +332,26 @@ fun FullscreenCinemaOverlay(
                             meterTick++
                             markHudActive()
                         },
-                        onDecrement = {
-                            onAdjustVolume(-1)
+                        onIncrement = {
+                            onAdjustVolume(1)
                             activeMeter = ActiveMeter.VOLUME
                             meterTick++
                             markHudActive()
                         },
-                        onIncrement = {
-                            onAdjustVolume(1)
+                        onDecrement = {
+                            onAdjustVolume(-1)
                             activeMeter = ActiveMeter.VOLUME
                             meterTick++
                             markHudActive()
                         }
                     )
 
-                    HudDivider()
+                    VerticalRailDivider()
 
-                    InlineHudToggle(
+                    VerticalRailToggle(
                         icon = VeloIcons.Quality,
-                        label = videoQuality.label,
+                        label = qualityShort,
+                        contentDesc = "Độ phân giải ${videoQuality.label}",
                         tint = if (videoQuality != VideoQuality.AUTO) palette.accentHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleQuality()
@@ -335,11 +359,10 @@ fun FullscreenCinemaOverlay(
                         }
                     )
 
-                    HudDivider()
-
-                    InlineHudToggle(
+                    VerticalRailToggle(
                         icon = VeloIcons.AspectRatio,
-                        label = aspectRatioMode.label,
+                        label = aspectShort,
+                        contentDesc = "Tỉ lệ ${aspectRatioMode.label}",
                         tint = if (aspectRatioMode != AspectRatioMode.FIT) palette.accentHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleAspectRatio()
@@ -347,42 +370,16 @@ fun FullscreenCinemaOverlay(
                         }
                     )
 
-                    HudDivider()
-
-                    InlineHudToggle(
+                    VerticalRailToggle(
                         icon = VeloIcons.Timer,
-                        label = timerBadge ?: "Hẹn giờ",
+                        label = timerShort,
+                        contentDesc = "Hẹn giờ tắt",
                         tint = if (sleepTimerOption != SleepTimerOption.OFF) VeloColors.AmberWarn else VeloColors.TextPrimary,
                         onClick = {
                             onCycleSleepTimer()
                             markHudActive()
                         }
                     )
-
-                    HudDivider()
-
-                    // Pin HUD button so user can keep controls open indefinitely while fine-tuning
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (isHudPinned) palette.accentPrimary.copy(alpha = 0.28f) else Color.Transparent)
-                            .clickable(role = Role.Button) {
-                                isHudPinned = !isHudPinned
-                                markHudActive()
-                            }
-                            .semantics {
-                                contentDescription = if (isHudPinned) "Bỏ ghim thanh điều khiển" else "Ghim thanh điều khiển"
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Pin,
-                            contentDescription = null,
-                            tint = if (isHudPinned) palette.accentHighlight else VeloColors.TextMuted,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
                 }
             }
         }
@@ -390,95 +387,106 @@ fun FullscreenCinemaOverlay(
 }
 
 @Composable
-private fun HudDivider() {
+private fun VerticalRailDivider() {
     Box(
         modifier = Modifier
-            .padding(horizontal = 3.dp)
-            .width(1.dp)
-            .height(18.dp)
-            .background(Color(0x26FFFFFF))
+            .padding(vertical = 3.dp)
+            .width(26.dp)
+            .height(1.dp)
+            .background(Color(0x28FFFFFF))
     )
 }
 
 @Composable
-private fun RepeatableInlineStepper(
+private fun VerticalRepeatableStepper(
     icon: ImageVector,
     iconTint: Color,
     valueText: String,
-    decrementDesc: String,
     incrementDesc: String,
+    decrementDesc: String,
+    onHoldChanged: (Boolean) -> Unit,
     onCenterClick: () -> Unit,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HoldRepeatableIconButton(
-            icon = VeloIcons.Minus,
-            contentDesc = decrementDesc,
-            onTrigger = onDecrement
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        HoldRepeatableRailButton(
+            icon = VeloIcons.Plus,
+            contentDesc = incrementDesc,
+            onHoldChanged = onHoldChanged,
+            onTrigger = onIncrement
         )
         Row(
             modifier = Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button, onClick = onCenterClick)
-                .padding(horizontal = 4.dp),
+                .fillMaxWidth()
+                .height(22.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onCenterClick),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(12.dp)
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelSmall,
-                color = VeloColors.TextPrimary
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = VeloColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Clip
             )
         }
-        HoldRepeatableIconButton(
-            icon = VeloIcons.Plus,
-            contentDesc = incrementDesc,
-            onTrigger = onIncrement
+        HoldRepeatableRailButton(
+            icon = VeloIcons.Minus,
+            contentDesc = decrementDesc,
+            onHoldChanged = onHoldChanged,
+            onTrigger = onDecrement
         )
     }
 }
 
 /**
- * Ergonomic 42dp touch target supporting both crisp single taps and smooth press-and-hold auto-repeat.
+ * Full-width rail stepper button supporting crisp single taps and press-and-hold auto-repeat.
  */
 @Composable
-private fun HoldRepeatableIconButton(
+private fun HoldRepeatableRailButton(
     icon: ImageVector,
     contentDesc: String,
+    onHoldChanged: (Boolean) -> Unit,
     onTrigger: () -> Unit
 ) {
     val currentOnTrigger by rememberUpdatedState(onTrigger)
+    val currentOnHoldChanged by rememberUpdatedState(onHoldChanged)
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(if (pressed) Color(0x33FFFFFF) else Color.Transparent)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     pressed = true
+                    currentOnHoldChanged(true)
                     currentOnTrigger()
                     val repeatJob = scope.launch {
-                        delay(320L)
+                        delay(300L)
                         while (isActive) {
                             currentOnTrigger()
-                            delay(115L)
+                            delay(110L)
                         }
                     }
                     waitForUpOrCancellation()
                     repeatJob.cancel()
                     pressed = false
+                    currentOnHoldChanged(false)
                 }
             }
             .semantics { contentDescription = contentDesc },
@@ -488,37 +496,41 @@ private fun HoldRepeatableIconButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (pressed) Color.White else VeloColors.TextSecondary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
     }
 }
 
 @Composable
-private fun InlineHudToggle(
+private fun VerticalRailToggle(
     icon: ImageVector,
     label: String,
+    contentDesc: String,
     tint: Color,
     onClick: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+            .semantics { contentDescription = contentDesc }
+            .padding(vertical = 5.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = tint
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Clip
         )
     }
 }

@@ -421,7 +421,10 @@
       var player = document.querySelector('#movie_player, .html5-video-player');
       var visible = false;
       if (overlay) {
-        visible = overlay.classList.contains('fadein');
+        var cs = window.getComputedStyle ? window.getComputedStyle(overlay) : null;
+        var opacityOk = !cs || parseFloat(cs.opacity || '1') > 0.05;
+        var displayOk = !cs || (cs.display !== 'none' && cs.visibility !== 'hidden');
+        visible = overlay.classList.contains('fadein') && !overlay.classList.contains('fadeout') && opacityOk && displayOk;
       } else if (player) {
         visible = !player.classList.contains('ytp-autohide') && !player.classList.contains('ytp-autohide-active');
       }
