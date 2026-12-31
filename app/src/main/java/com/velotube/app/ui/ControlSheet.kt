@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.velotube.app.AspectRatioMode
@@ -57,6 +58,7 @@ import com.velotube.app.FilterSource
 import com.velotube.app.NavTab
 import com.velotube.app.SleepTimerOption
 import com.velotube.app.VeloSettings
+import com.velotube.app.VeloThemePreset
 import com.velotube.app.VideoQuality
 import java.util.Locale
 
@@ -71,8 +73,8 @@ fun formatSpeed(speed: Float): String {
 }
 
 /**
- * Single unified Liquid-Glass bottom navigation & control dock (100% Vietnamese).
- * Shows: Trang chủ • Shorts • Đăng ký • Bạn • Khiên (hides Shorts tab when Hide Shorts is on).
+ * Floating Aurora Capsule navigation & control dock (100% Vietnamese).
+ * Adapts dynamically to the active VeloThemePreset (Aurora / Crimson / Ocean).
  */
 @Composable
 fun GlassBottomDock(
@@ -85,21 +87,23 @@ fun GlassBottomDock(
     onControlsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalVeloPalette.current
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .background(VeloColors.OledBlack)
+            .background(palette.canvasBg)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = VeloColors.GlassDock,
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = palette.glassDock,
         border = BorderStroke(
             width = 1.dp,
             brush = Brush.horizontalGradient(
                 listOf(
-                    Color(0x28FFFFFF),
-                    Color(0x55E11D48),
-                    Color(0x28FFFFFF)
+                    palette.accentSecondary.copy(alpha = 0.36f),
+                    palette.accentPrimary.copy(alpha = 0.74f),
+                    palette.accentSecondary.copy(alpha = 0.36f)
                 )
             )
         ),
@@ -108,7 +112,7 @@ fun GlassBottomDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -117,7 +121,8 @@ fun GlassBottomDock(
                 label = NavTab.HOME.label,
                 enabled = true,
                 active = activeTab == NavTab.HOME,
-                activeColor = VeloColors.RoseHighlight,
+                activeColor = palette.accentHighlight,
+                indicatorBrush = Brush.horizontalGradient(listOf(palette.accentPrimary, palette.accentSecondary)),
                 onClick = { onSelectTab(NavTab.HOME) },
                 modifier = Modifier.weight(1f)
             )
@@ -127,7 +132,8 @@ fun GlassBottomDock(
                     label = NavTab.SHORTS.label,
                     enabled = true,
                     active = activeTab == NavTab.SHORTS,
-                    activeColor = VeloColors.RoseHighlight,
+                    activeColor = palette.accentHighlight,
+                    indicatorBrush = Brush.horizontalGradient(listOf(palette.accentPrimary, palette.accentSecondary)),
                     onClick = { onSelectTab(NavTab.SHORTS) },
                     modifier = Modifier.weight(1f)
                 )
@@ -137,7 +143,8 @@ fun GlassBottomDock(
                 label = NavTab.SUBS.label,
                 enabled = true,
                 active = activeTab == NavTab.SUBS,
-                activeColor = VeloColors.RoseHighlight,
+                activeColor = palette.accentHighlight,
+                indicatorBrush = Brush.horizontalGradient(listOf(palette.accentPrimary, palette.accentSecondary)),
                 onClick = { onSelectTab(NavTab.SUBS) },
                 modifier = Modifier.weight(1f)
             )
@@ -146,7 +153,8 @@ fun GlassBottomDock(
                 label = NavTab.YOU.label,
                 enabled = true,
                 active = activeTab == NavTab.YOU,
-                activeColor = VeloColors.RoseHighlight,
+                activeColor = palette.accentHighlight,
+                indicatorBrush = Brush.horizontalGradient(listOf(palette.accentPrimary, palette.accentSecondary)),
                 onClick = { onSelectTab(NavTab.YOU) },
                 modifier = Modifier.weight(1f)
             )
@@ -157,16 +165,18 @@ fun GlassBottomDock(
                 settings.adBlockEnabled && blockedCount > 0 -> "$blockedCount"
                 else -> "Khiên"
             }
+            val shieldAccent = when {
+                sleepTimerOption != SleepTimerOption.OFF -> VeloColors.AmberWarn
+                settings.adBlockEnabled -> VeloColors.EmeraldShield
+                else -> palette.accentHighlight
+            }
             DockActionItem(
                 icon = if (settings.adBlockEnabled) VeloIcons.Shield else VeloIcons.ShieldOff,
                 label = shieldLabel,
                 enabled = true,
                 active = settings.adBlockEnabled || sleepTimerOption != SleepTimerOption.OFF || settings.playbackSpeed != 1.0f,
-                activeColor = when {
-                    sleepTimerOption != SleepTimerOption.OFF -> VeloColors.AmberWarn
-                    settings.adBlockEnabled -> VeloColors.EmeraldShield
-                    else -> VeloColors.RoseHighlight
-                },
+                activeColor = shieldAccent,
+                indicatorBrush = Brush.horizontalGradient(listOf(shieldAccent, shieldAccent.copy(alpha = 0.7f))),
                 onClick = onControlsClick,
                 modifier = Modifier.weight(1f)
             )
@@ -181,24 +191,35 @@ private fun DockActionItem(
     enabled: Boolean,
     active: Boolean,
     activeColor: Color,
+    indicatorBrush: Brush,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalVeloPalette.current
     val contentTint = when {
         !enabled -> VeloColors.TextMuted
         active -> activeColor
-        else -> VeloColors.TextPrimary
+        else -> VeloColors.TextSecondary
     }
+    val activeBg = Brush.linearGradient(
+        listOf(
+            activeColor.copy(alpha = 0.20f),
+            palette.accentSecondary.copy(alpha = 0.12f)
+        )
+    )
 
     Column(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (active) activeColor.copy(alpha = 0.12f) else Color.Transparent)
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .then(
+                if (active) Modifier.background(activeBg)
+                else Modifier
+            )
             .alpha(if (enabled) 1f else 0.38f)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
-            .padding(vertical = 6.dp, horizontal = 2.dp),
+            .padding(top = 6.dp, bottom = 5.dp, start = 2.dp, end = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -211,16 +232,29 @@ private fun DockActionItem(
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+            ),
             color = contentTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .width(18.dp)
+                .height(3.dp)
+                .clip(CircleShape)
+                .then(
+                    if (active) Modifier.background(indicatorBrush)
+                    else Modifier
+                )
         )
     }
 }
 
 /**
- * Vietnamese Frosted-Glass Control Sheet for VeloTube.
+ * Vietnamese Frosted-Glass Control Sheet for VeloTube Studio.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,14 +272,15 @@ fun VeloControlSheet(
     onRefreshFilters: () -> Unit,
     onReloadPage: () -> Unit
 ) {
+    val palette = LocalVeloPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = VeloColors.SurfaceCard,
+        containerColor = palette.surfaceCard,
         contentColor = VeloColors.TextPrimary,
-        scrimColor = Color(0xB8000000),
+        scrimColor = Color(0xC202030A),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -257,12 +292,30 @@ fun VeloControlSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header
+            // Header with VeloTube Prism Emblem
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(palette.accentPrimary, palette.accentSecondary)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = VeloIcons.Sparkles,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Bảng điều khiển VeloTube",
@@ -292,7 +345,57 @@ fun VeloControlSheet(
                 }
             }
 
-            // Section 1: Tốc độ phát
+            // Section 1: Giao diện & Bảng màu VeloTube Studio (elevated right to top for quick customization!)
+            SheetSectionCard(title = "Giao diện VeloTube Studio") {
+                Text(
+                    text = "Bảng màu chủ đề",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VeloColors.TextSecondary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VeloThemePreset.entries.forEach { preset ->
+                        ThemePresetChip(
+                            preset = preset,
+                            selected = settings.themePreset == preset,
+                            onClick = { onUpdateSettings(settings.copy(themePreset = preset)) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = palette.glassBorder)
+                SettingToggleRow(
+                    icon = VeloIcons.Sparkles,
+                    iconTint = palette.accentHighlight,
+                    title = "Phong cách VeloTube Studio",
+                    subtitle = "Thanh tiêu đề VeloTube, thẻ video viền sáng nổi khối, bảng màu sống động",
+                    checked = settings.cinematicGlassTheme,
+                    onCheckedChange = { onUpdateSettings(settings.copy(cinematicGlassTheme = it)) }
+                )
+                HorizontalDivider(color = palette.glassBorder)
+                SettingToggleRow(
+                    icon = VeloIcons.EyeOff,
+                    iconTint = VeloColors.TextSecondary,
+                    title = "Ẩn YouTube Shorts",
+                    subtitle = "Ẩn tab Shorts ở thanh dưới và mục Shorts trên trang chủ",
+                    checked = settings.hideShorts,
+                    onCheckedChange = { onUpdateSettings(settings.copy(hideShorts = it)) }
+                )
+                HorizontalDivider(color = palette.glassBorder)
+                SettingToggleRow(
+                    icon = VeloIcons.EyeOff,
+                    iconTint = VeloColors.TextSecondary,
+                    title = "Ẩn banner & nút mở app",
+                    subtitle = "Ẩn lời mời tải ứng dụng YouTube, Premium & cửa hàng",
+                    checked = settings.hideBanners,
+                    onCheckedChange = { onUpdateSettings(settings.copy(hideBanners = it)) }
+                )
+            }
+
+            // Section 2: Tốc độ phát
             SheetSectionCard(title = "Tốc độ phát") {
                 Row(
                     modifier = Modifier
@@ -311,7 +414,7 @@ fun VeloControlSheet(
                 }
             }
 
-            // Section 1b: Ép độ phân giải (Video & Shorts)
+            // Section 3: Ép độ phân giải (Video & Shorts)
             SheetSectionCard(title = "Ép độ phân giải (Video & Shorts)") {
                 Row(
                     modifier = Modifier
@@ -334,7 +437,7 @@ fun VeloControlSheet(
                 )
             }
 
-            // Section 2: Hẹn giờ tắt & Tỉ lệ màn hình
+            // Section 4: Hẹn giờ tắt & Tỉ lệ màn hình
             SheetSectionCard(
                 title = when {
                     sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hẹn giờ tắt • Dừng khi hết video"
@@ -358,7 +461,7 @@ fun VeloControlSheet(
                     }
                 }
 
-                HorizontalDivider(color = VeloColors.GlassBorder)
+                HorizontalDivider(color = palette.glassBorder)
 
                 Text(
                     text = "Tỉ lệ màn hình (toàn màn hình)",
@@ -381,7 +484,7 @@ fun VeloControlSheet(
                 }
             }
 
-            // Section 3: Chặn quảng cáo (uBlock Origin + AdGuard)
+            // Section 5: Chặn quảng cáo (uBlock Origin + AdGuard)
             SheetSectionCard(title = "Chặn quảng cáo") {
                 SettingToggleRow(
                     icon = VeloIcons.Shield,
@@ -392,7 +495,7 @@ fun VeloControlSheet(
                     onCheckedChange = { onUpdateSettings(settings.copy(adBlockEnabled = it)) }
                 )
 
-                HorizontalDivider(color = VeloColors.GlassBorder)
+                HorizontalDivider(color = palette.glassBorder)
 
                 Row(
                     modifier = Modifier
@@ -413,10 +516,10 @@ fun VeloControlSheet(
                     onClick = onRefreshFilters,
                     enabled = !isRefreshingFilters,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VeloColors.SurfaceElevated,
+                        containerColor = palette.surfaceElevated,
                         contentColor = VeloColors.TextPrimary
                     ),
-                    border = BorderStroke(1.dp, VeloColors.IndigoBorder),
+                    border = BorderStroke(1.dp, palette.dockBorderGlow),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -426,7 +529,7 @@ fun VeloControlSheet(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = VeloColors.RoseHighlight
+                            color = palette.accentHighlight
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("Đang cập nhật bộ lọc...")
@@ -450,54 +553,24 @@ fun VeloControlSheet(
                 }
             }
 
-            // Section 4: Giao diện VeloTube
-            SheetSectionCard(title = "Giao diện VeloTube") {
-                SettingToggleRow(
-                    icon = VeloIcons.Sparkles,
-                    iconTint = VeloColors.RoseHighlight,
-                    title = "Phong cách VeloTube Cinema",
-                    subtitle = "Nền OLED sâu, thẻ video kính nổi, nhãn thời lượng mờ kính",
-                    checked = settings.cinematicGlassTheme,
-                    onCheckedChange = { onUpdateSettings(settings.copy(cinematicGlassTheme = it)) }
-                )
-                HorizontalDivider(color = VeloColors.GlassBorder)
-                SettingToggleRow(
-                    icon = VeloIcons.EyeOff,
-                    iconTint = VeloColors.TextSecondary,
-                    title = "Ẩn YouTube Shorts",
-                    subtitle = "Ẩn tab Shorts ở thanh dưới và mục Shorts trên trang chủ",
-                    checked = settings.hideShorts,
-                    onCheckedChange = { onUpdateSettings(settings.copy(hideShorts = it)) }
-                )
-                HorizontalDivider(color = VeloColors.GlassBorder)
-                SettingToggleRow(
-                    icon = VeloIcons.EyeOff,
-                    iconTint = VeloColors.TextSecondary,
-                    title = "Ẩn banner & nút mở app",
-                    subtitle = "Ẩn lời mời tải ứng dụng YouTube, Premium & cửa hàng",
-                    checked = settings.hideBanners,
-                    onCheckedChange = { onUpdateSettings(settings.copy(hideBanners = it)) }
-                )
-            }
-
-            // Section 5: Phát nhạc nền
+            // Section 6: Phát nhạc nền & Tải lại
             SheetSectionCard(title = "Phát nhạc nền") {
                 SettingToggleRow(
                     icon = VeloIcons.Headphones,
-                    iconTint = VeloColors.RoseHighlight,
+                    iconTint = palette.accentHighlight,
                     title = "Phát âm thanh nền",
                     subtitle = "Tiếp tục nghe khi tắt màn hình hoặc chuyển sang ứng dụng khác",
                     checked = settings.backgroundPlay,
                     onCheckedChange = { onUpdateSettings(settings.copy(backgroundPlay = it)) }
                 )
-                HorizontalDivider(color = VeloColors.GlassBorder)
+                HorizontalDivider(color = palette.glassBorder)
 
                 OutlinedButton(
                     onClick = {
                         onDismiss()
                         onReloadPage()
                     },
-                    border = BorderStroke(1.dp, VeloColors.GlassBorder),
+                    border = BorderStroke(1.dp, palette.glassBorder),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -518,22 +591,74 @@ fun VeloControlSheet(
 }
 
 @Composable
+private fun ThemePresetChip(
+    preset: VeloThemePreset,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val activePalette = LocalVeloPalette.current
+    val preview = VeloColors.paletteFor(preset)
+    val swatchBrush = Brush.linearGradient(listOf(preview.accentPrimary, preview.accentSecondary))
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) preview.accentPrimary.copy(alpha = 0.22f) else activePalette.surfaceElevated,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            brush = if (selected) swatchBrush else Brush.linearGradient(listOf(activePalette.glassBorder, activePalette.glassBorder))
+        ),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(swatchBrush)
+            )
+            Text(
+                text = preset.label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (selected) Color.White else VeloColors.TextPrimary
+            )
+        }
+    }
+}
+
+@Composable
 private fun SelectablePill(
     text: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = LocalVeloPalette.current
+    val pillBrush = Brush.linearGradient(listOf(palette.accentPrimary, palette.accentSecondary))
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) VeloColors.CrimsonAccent else VeloColors.SurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) Color.Transparent else palette.surfaceElevated,
         border = BorderStroke(
             1.dp,
-            if (selected) VeloColors.RoseHighlight else VeloColors.GlassBorder
+            if (selected) palette.accentHighlight else palette.glassBorder
         ),
         modifier = Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (selected) Modifier.background(pillBrush)
+                else Modifier
+            )
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { this.selected = selected }
     ) {
@@ -543,7 +668,9 @@ private fun SelectablePill(
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
                 color = if (selected) Color.White else VeloColors.TextPrimary
             )
         }
@@ -555,6 +682,7 @@ private fun SheetSectionCard(
     title: String,
     content: @Composable () -> Unit
 ) {
+    val palette = LocalVeloPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title.uppercase(Locale.getDefault()),
@@ -563,9 +691,9 @@ private fun SheetSectionCard(
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = VeloColors.SurfaceElevated.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, VeloColors.GlassBorder),
+            shape = RoundedCornerShape(20.dp),
+            color = palette.surfaceElevated.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, palette.glassBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -587,6 +715,7 @@ private fun SettingToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalVeloPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -599,9 +728,9 @@ private fun SettingToggleRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(VeloColors.SurfaceCard),
+                .background(palette.surfaceCard),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -628,10 +757,10 @@ private fun SettingToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = VeloColors.CrimsonAccent,
+                checkedTrackColor = palette.accentPrimary,
                 uncheckedThumbColor = VeloColors.TextSecondary,
-                uncheckedTrackColor = VeloColors.SurfaceCard,
-                uncheckedBorderColor = VeloColors.GlassBorder
+                uncheckedTrackColor = palette.surfaceCard,
+                uncheckedBorderColor = palette.glassBorder
             )
         )
     }
@@ -643,16 +772,17 @@ fun OfflineErrorOverlay(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalVeloPalette.current
     Box(
         modifier = modifier
-            .background(VeloColors.OledBlack)
+            .background(palette.canvasBg)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = VeloColors.SurfaceCard,
-            border = BorderStroke(1.dp, VeloColors.GlassBorder),
+            color = palette.surfaceCard,
+            border = BorderStroke(1.dp, palette.glassBorder),
             modifier = Modifier.widthIn(max = 360.dp)
         ) {
             Column(
@@ -663,7 +793,7 @@ fun OfflineErrorOverlay(
                 Icon(
                     imageVector = VeloIcons.WifiOff,
                     contentDescription = null,
-                    tint = VeloColors.RoseHighlight,
+                    tint = palette.accentHighlight,
                     modifier = Modifier.size(36.dp)
                 )
                 Text(
@@ -680,7 +810,7 @@ fun OfflineErrorOverlay(
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VeloColors.CrimsonAccent,
+                        containerColor = palette.accentPrimary,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(14.dp),

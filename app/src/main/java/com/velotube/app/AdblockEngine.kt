@@ -386,8 +386,17 @@ class AdblockEngine {
             "i9.ytimg.com",
             "s.ytimg.com",
             "yt3.ggpht.com",
+            "yt4.ggpht.com",
             "yt3.googleusercontent.com",
-            "lh3.googleusercontent.com"
+            "lh3.googleusercontent.com",
+            "lh4.googleusercontent.com",
+            "lh5.googleusercontent.com",
+            "lh6.googleusercontent.com",
+            "media.tenor.com",
+            "c.tenor.com",
+            "tenor.googleapis.com",
+            "media.giphy.com",
+            "giphy.com"
         )
 
         private val CORE_YOUTUBE_HOSTS = setOf(

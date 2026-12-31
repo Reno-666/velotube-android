@@ -54,6 +54,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.velotube.app.ui.FullscreenCinemaOverlay
 import com.velotube.app.ui.GlassBottomDock
+import com.velotube.app.ui.LocalVeloPalette
 import com.velotube.app.ui.OfflineErrorOverlay
 import com.velotube.app.ui.VeloColors
 import com.velotube.app.ui.VeloControlSheet
@@ -149,13 +150,14 @@ class MainActivity : ComponentActivity() {
         activeTab = NavTab.fromUrl(initialUrl)
 
         setContent {
-            VeloTubeTheme {
+            VeloTubeTheme(preset = appSettings.themePreset) {
+                val palette = LocalVeloPalette.current
                 val isFullscreen = fullscreenView != null
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(VeloColors.OledBlack)
+                        .background(palette.canvasBg)
                 ) {
                     Column(
                         modifier = Modifier
@@ -174,9 +176,9 @@ class MainActivity : ComponentActivity() {
                                 progress = { loadProgress / 100f },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(2.dp),
-                                color = VeloColors.CrimsonAccent,
-                                trackColor = VeloColors.OledBlack
+                                    .height(2.5.dp),
+                                color = palette.accentHighlight,
+                                trackColor = palette.canvasBg
                             )
                         }
 

@@ -110,6 +110,10 @@ class VeloWebView(context: Context) : WebView(context) {
         context.assets.open("youtube_adblock.js").bufferedReader().use { it.readText() }
     }
 
+    private val gifCommentsScript: String by lazy {
+        context.assets.open("youtube_gif_comments.js").bufferedReader().use { it.readText() }
+    }
+
     private val cinematicScript: String by lazy {
         context.assets.open("youtube_cinematic.js").bufferedReader().use { it.readText() }
     }
@@ -157,7 +161,7 @@ class VeloWebView(context: Context) : WebView(context) {
         onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
         onExitFullscreen: () -> Unit
     ) {
-        setBackgroundColor(Color.BLACK)
+        setBackgroundColor(canvasColorFor(settingsProvider().themePreset))
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -194,7 +198,7 @@ class VeloWebView(context: Context) : WebView(context) {
             "VeloBridge"
         )
 
-        // Register both adblock + cinematic CSS/SPA router at DOCUMENT_START (compiled once, zero FOUC)
+        // Register adblock + GIF comments resolver + Studio CSS/SPA router at DOCUMENT_START
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             val ytOrigins = setOf(
                 "https://m.youtube.com",
@@ -203,6 +207,7 @@ class VeloWebView(context: Context) : WebView(context) {
                 "https://music.youtube.com"
             )
             WebViewCompat.addDocumentStartJavaScript(this, adblockScript, ytOrigins)
+            WebViewCompat.addDocumentStartJavaScript(this, gifCommentsScript, ytOrigins)
             WebViewCompat.addDocumentStartJavaScript(this, cinematicScript, ytOrigins)
         }
 
@@ -318,6 +323,7 @@ class VeloWebView(context: Context) : WebView(context) {
         backgroundPlayEnabled = settings.backgroundPlay
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             evaluateJavascript(adblockScript, null)
+            evaluateJavascript(gifCommentsScript, null)
             evaluateJavascript(cinematicScript, null)
         }
         syncLiveSettings(settings, cosmeticCss)
@@ -325,20 +331,28 @@ class VeloWebView(context: Context) : WebView(context) {
 
     fun syncLiveSettings(settings: VeloSettings, cosmeticCss: String) {
         backgroundPlayEnabled = settings.backgroundPlay
+        setBackgroundColor(canvasColorFor(settings.themePreset))
         val cssToApply = if (settings.adBlockEnabled) cosmeticCss else ""
         val quotedCosmetic = JSONObject.quote(cssToApply)
         val quotedQuality = JSONObject.quote(settings.videoQuality.jsValue)
+        val quotedTheme = JSONObject.quote(settings.themePreset.jsValue)
         val js = """
             (function() {
               if (typeof window.__velotubeUpdateCfg === 'function') {
                 window.__velotubeUpdateCfg(${settings.adBlockEnabled}, ${settings.backgroundPlay}, ${settings.playbackSpeed}, $quotedQuality);
               }
               if (typeof window.__velotubeApplyVisuals === 'function') {
-                window.__velotubeApplyVisuals(${settings.cinematicGlassTheme}, ${settings.hideShorts}, ${settings.hideBanners}, $quotedCosmetic);
+                window.__velotubeApplyVisuals(${settings.cinematicGlassTheme}, ${settings.hideShorts}, ${settings.hideBanners}, $quotedCosmetic, $quotedTheme);
               }
             })();
         """.trimIndent()
         evaluateJavascript(js, null)
+    }
+
+    private fun canvasColorFor(preset: VeloThemePreset): Int = when (preset) {
+        VeloThemePreset.AURORA -> 0xFF060711.toInt()
+        VeloThemePreset.CRIMSON -> 0xFF030307.toInt()
+        VeloThemePreset.OCEAN -> 0xFF040912.toInt()
     }
 
     fun setAspectRatio(mode: AspectRatioMode, isFullscreen: Boolean) {

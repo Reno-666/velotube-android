@@ -76,4 +76,22 @@ class AdblockEngineTest {
         assertFalse(snap.cosmeticSelectors.contains(".unrelated-banner"))
         assertTrue(snap.cosmeticCss.contains("display: none !important"))
     }
+
+    @Test
+    fun protectsCommentGifCdnHosts() {
+        val engine = AdblockEngine()
+        engine.loadFromStrings(
+            sampleRules,
+            "||media.tenor.com^",
+            "||tenor.googleapis.com^",
+            "||media.giphy.com^",
+            "||yt4.ggpht.com^"
+        )
+
+        assertFalse(engine.shouldBlock("https://media.tenor.com/abc123/reaction.gif"))
+        assertFalse(engine.shouldBlock("https://c.tenor.com/xyz/funny.webp"))
+        assertFalse(engine.shouldBlock("https://tenor.googleapis.com/v2/posts"))
+        assertFalse(engine.shouldBlock("https://media.giphy.com/media/123/giphy.gif"))
+        assertFalse(engine.shouldBlock("https://yt4.ggpht.com/gif-proxy/item"))
+    }
 }

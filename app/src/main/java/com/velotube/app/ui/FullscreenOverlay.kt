@@ -1,12 +1,16 @@
 package com.velotube.app.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +60,8 @@ import com.velotube.app.AspectRatioMode
 import com.velotube.app.SleepTimerOption
 import com.velotube.app.VideoQuality
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -64,11 +74,14 @@ fun formatCountdown(seconds: Long): String {
 
 private enum class ActiveMeter { NONE, BRIGHTNESS, VOLUME }
 
+private const val HUD_INTERACTION_GRACE_MS = 5_500L
+
 /**
- * Ultra-slim, single-pill Liquid-Glass Fullscreen Cinema HUD.
- * - Completely hidden while watching video; fades in only when YouTube controls appear.
- * - Single seamless translucent hairline bar (no nested boxes, no overlap with YouTube top-right icons).
- * - Left/right edge vertical swipe strips adjust Brightness & Volume anytime.
+ * Ergonomic Liquid-Glass Fullscreen Cinema HUD (v1.3.0):
+ * - Fixes premature auto-hide when tapping/holding Volume/Brightness controls:
+ *   ignores YouTube's WebView autohide signal for 5.5s after any HUD interaction (or indefinitely when pinned).
+ * - Supports press-and-hold auto-repeat on `-` / `+` buttons + 1-tap Volume Mute toggle + Pin toggle.
+ * - Left/right edge vertical swipe strips adjust Brightness & Volume smoothly anytime.
  */
 @Composable
 fun FullscreenCinemaOverlay(
@@ -88,25 +101,45 @@ fun FullscreenCinemaOverlay(
     onCycleSleepTimer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalVeloPalette.current
     var hudVisible by remember { mutableStateOf(false) }
+    var isHudPinned by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
+    var lastHudInteractionMs by remember { mutableLongStateOf(0L) }
     var activeMeter by remember { mutableStateOf(ActiveMeter.NONE) }
     var meterTick by remember { mutableIntStateOf(0) }
+    var volumeBeforeMute by remember { mutableFloatStateOf(0.5f) }
 
-    LaunchedEffect(playerControlsVisible) {
-        hudVisible = playerControlsVisible
+    fun markHudActive() {
+        lastHudInteractionMs = SystemClock.uptimeMillis()
+        hudVisible = true
+        interactionTick++
     }
 
-    LaunchedEffect(hudVisible, interactionTick) {
-        if (hudVisible) {
-            delay(4_000L)
+    // Sync with YouTube controls WITHOUT abruptly hiding while the user is actively adjusting controls!
+    LaunchedEffect(playerControlsVisible) {
+        if (playerControlsVisible) {
+            hudVisible = true
+            interactionTick++
+        } else if (!isHudPinned) {
+            val elapsedSinceTap = SystemClock.uptimeMillis() - lastHudInteractionMs
+            if (elapsedSinceTap >= HUD_INTERACTION_GRACE_MS) {
+                hudVisible = false
+            }
+        }
+    }
+
+    // Auto-hide 5.5 seconds after the LAST tap/hold unless the user pinned the HUD
+    LaunchedEffect(hudVisible, interactionTick, isHudPinned) {
+        if (hudVisible && !isHudPinned) {
+            delay(HUD_INTERACTION_GRACE_MS)
             hudVisible = false
         }
     }
 
     LaunchedEffect(activeMeter, meterTick) {
         if (activeMeter != ActiveMeter.NONE) {
-            delay(1_200L)
+            delay(1_400L)
             activeMeter = ActiveMeter.NONE
         }
     }
@@ -120,7 +153,7 @@ fun FullscreenCinemaOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .width(44.dp)
+                .width(46.dp)
                 .fillMaxHeight(0.62f)
                 .pointerInput(brightness) {
                     var current = brightness
@@ -145,7 +178,7 @@ fun FullscreenCinemaOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .width(44.dp)
+                .width(46.dp)
                 .fillMaxHeight(0.62f)
                 .pointerInput(volume) {
                     var current = volume
@@ -193,14 +226,13 @@ fun FullscreenCinemaOverlay(
                 .padding(end = 20.dp)
         ) {
             VerticalGlassMeter(
-                icon = VeloIcons.Volume,
+                icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
                 label = "Âm lượng",
                 fraction = volume,
-                accentColor = VeloColors.RoseHighlight
+                accentColor = palette.accentHighlight
             )
         }
 
-        // Slim single-pill top-left Cinema HUD (generous right margin keeps Autoplay/CC/Settings untouched)
         val timerBadge = when {
             sleepTimerOption == SleepTimerOption.END_OF_VIDEO -> "Hết video"
             sleepTimerOption != SleepTimerOption.OFF && sleepRemainingSec > 0 -> formatCountdown(sleepRemainingSec)
@@ -213,58 +245,81 @@ fun FullscreenCinemaOverlay(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(top = 10.dp, start = 12.dp, end = 188.dp)
+                .padding(top = 10.dp, start = 12.dp, end = 176.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xBA090910),
-                border = BorderStroke(0.8.dp, Color(0x28FFFFFF))
+                color = palette.glassDock.copy(alpha = 0.90f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            palette.accentPrimary.copy(alpha = 0.55f),
+                            palette.accentSecondary.copy(alpha = 0.55f),
+                            Color(0x38FFFFFF)
+                        )
+                    )
+                )
             ) {
                 Row(
                     modifier = Modifier
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    InlineStepper(
+                    // Brightness stepper (tap or press-and-hold)
+                    RepeatableInlineStepper(
                         icon = VeloIcons.Brightness,
                         iconTint = VeloColors.AmberWarn,
                         valueText = "${(brightness * 100f).roundToInt()}%",
                         decrementDesc = "Giảm độ sáng",
                         incrementDesc = "Tăng độ sáng",
+                        onCenterClick = { markHudActive() },
                         onDecrement = {
-                            onAdjustBrightness(-0.1f)
+                            onAdjustBrightness(-0.08f)
                             activeMeter = ActiveMeter.BRIGHTNESS
                             meterTick++
-                            interactionTick++
+                            markHudActive()
                         },
                         onIncrement = {
-                            onAdjustBrightness(0.1f)
+                            onAdjustBrightness(0.08f)
                             activeMeter = ActiveMeter.BRIGHTNESS
                             meterTick++
-                            interactionTick++
+                            markHudActive()
                         }
                     )
 
                     HudDivider()
 
-                    InlineStepper(
-                        icon = VeloIcons.Volume,
-                        iconTint = VeloColors.RoseHighlight,
+                    // Volume stepper (tap or press-and-hold, tap center icon to instant Mute/Unmute)
+                    RepeatableInlineStepper(
+                        icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
+                        iconTint = if (volume <= 0.001f) VeloColors.TextMuted else palette.accentHighlight,
                         valueText = "${(volume * 100f).roundToInt()}%",
                         decrementDesc = "Giảm âm lượng",
                         incrementDesc = "Tăng âm lượng",
+                        onCenterClick = {
+                            if (volume > 0.01f) {
+                                volumeBeforeMute = volume
+                                onSetVolume(0f)
+                            } else {
+                                onSetVolume(volumeBeforeMute.coerceAtLeast(0.35f))
+                            }
+                            activeMeter = ActiveMeter.VOLUME
+                            meterTick++
+                            markHudActive()
+                        },
                         onDecrement = {
                             onAdjustVolume(-1)
                             activeMeter = ActiveMeter.VOLUME
                             meterTick++
-                            interactionTick++
+                            markHudActive()
                         },
                         onIncrement = {
                             onAdjustVolume(1)
                             activeMeter = ActiveMeter.VOLUME
                             meterTick++
-                            interactionTick++
+                            markHudActive()
                         }
                     )
 
@@ -273,10 +328,10 @@ fun FullscreenCinemaOverlay(
                     InlineHudToggle(
                         icon = VeloIcons.Quality,
                         label = videoQuality.label,
-                        tint = if (videoQuality != VideoQuality.AUTO) VeloColors.RoseHighlight else VeloColors.TextPrimary,
+                        tint = if (videoQuality != VideoQuality.AUTO) palette.accentHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleQuality()
-                            interactionTick++
+                            markHudActive()
                         }
                     )
 
@@ -285,10 +340,10 @@ fun FullscreenCinemaOverlay(
                     InlineHudToggle(
                         icon = VeloIcons.AspectRatio,
                         label = aspectRatioMode.label,
-                        tint = if (aspectRatioMode != AspectRatioMode.FIT) VeloColors.RoseHighlight else VeloColors.TextPrimary,
+                        tint = if (aspectRatioMode != AspectRatioMode.FIT) palette.accentHighlight else VeloColors.TextPrimary,
                         onClick = {
                             onCycleAspectRatio()
-                            interactionTick++
+                            markHudActive()
                         }
                     )
 
@@ -300,9 +355,34 @@ fun FullscreenCinemaOverlay(
                         tint = if (sleepTimerOption != SleepTimerOption.OFF) VeloColors.AmberWarn else VeloColors.TextPrimary,
                         onClick = {
                             onCycleSleepTimer()
-                            interactionTick++
+                            markHudActive()
                         }
                     )
+
+                    HudDivider()
+
+                    // Pin HUD button so user can keep controls open indefinitely while fine-tuning
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (isHudPinned) palette.accentPrimary.copy(alpha = 0.28f) else Color.Transparent)
+                            .clickable(role = Role.Button) {
+                                isHudPinned = !isHudPinned
+                                markHudActive()
+                            }
+                            .semantics {
+                                contentDescription = if (isHudPinned) "Bỏ ghim thanh điều khiển" else "Ghim thanh điều khiển"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.Pin,
+                            contentDescription = null,
+                            tint = if (isHudPinned) palette.accentHighlight else VeloColors.TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }
@@ -315,66 +395,101 @@ private fun HudDivider() {
         modifier = Modifier
             .padding(horizontal = 3.dp)
             .width(1.dp)
-            .height(16.dp)
-            .background(Color(0x22FFFFFF))
+            .height(18.dp)
+            .background(Color(0x26FFFFFF))
     )
 }
 
 @Composable
-private fun InlineStepper(
+private fun RepeatableInlineStepper(
     icon: ImageVector,
     iconTint: Color,
     valueText: String,
     decrementDesc: String,
     incrementDesc: String,
+    onCenterClick: () -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        HoldRepeatableIconButton(
+            icon = VeloIcons.Minus,
+            contentDesc = decrementDesc,
+            onTrigger = onDecrement
+        )
+        Row(
             modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onDecrement)
-                .semantics { contentDescription = decrementDesc },
-            contentAlignment = Alignment.Center
+                .height(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button, onClick = onCenterClick)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = VeloIcons.Minus,
+                imageVector = icon,
                 contentDescription = null,
-                tint = VeloColors.TextSecondary,
-                modifier = Modifier.size(14.dp)
+                tint = iconTint,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall,
+                color = VeloColors.TextPrimary
             )
         }
+        HoldRepeatableIconButton(
+            icon = VeloIcons.Plus,
+            contentDesc = incrementDesc,
+            onTrigger = onIncrement
+        )
+    }
+}
+
+/**
+ * Ergonomic 42dp touch target supporting both crisp single taps and smooth press-and-hold auto-repeat.
+ */
+@Composable
+private fun HoldRepeatableIconButton(
+    icon: ImageVector,
+    contentDesc: String,
+    onTrigger: () -> Unit
+) {
+    val currentOnTrigger by rememberUpdatedState(onTrigger)
+    val scope = rememberCoroutineScope()
+    var pressed by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(if (pressed) Color(0x33FFFFFF) else Color.Transparent)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    currentOnTrigger()
+                    val repeatJob = scope.launch {
+                        delay(320L)
+                        while (isActive) {
+                            currentOnTrigger()
+                            delay(115L)
+                        }
+                    }
+                    waitForUpOrCancellation()
+                    repeatJob.cancel()
+                    pressed = false
+                }
+            }
+            .semantics { contentDescription = contentDesc },
+        contentAlignment = Alignment.Center
+    ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(14.dp)
+            tint = if (pressed) Color.White else VeloColors.TextSecondary,
+            modifier = Modifier.size(16.dp)
         )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.labelSmall,
-            color = VeloColors.TextPrimary
-        )
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onIncrement)
-                .semantics { contentDescription = incrementDesc },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = VeloIcons.Plus,
-                contentDescription = null,
-                tint = VeloColors.TextSecondary,
-                modifier = Modifier.size(14.dp)
-            )
-        }
     }
 }
 
@@ -387,10 +502,10 @@ private fun InlineHudToggle(
 ) {
     Row(
         modifier = Modifier
-            .height(34.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -398,7 +513,7 @@ private fun InlineHudToggle(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(15.dp)
         )
         Text(
             text = label,
@@ -415,14 +530,15 @@ private fun VerticalGlassMeter(
     fraction: Float,
     accentColor: Color
 ) {
+    val palette = LocalVeloPalette.current
     val clamped = fraction.coerceIn(0f, 1f)
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xCC090910),
-        border = BorderStroke(0.8.dp, Color(0x2EFFFFFF))
+        shape = RoundedCornerShape(20.dp),
+        color = palette.glassDock.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, Color(0x33FFFFFF))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -434,8 +550,8 @@ private fun VerticalGlassMeter(
             )
             Box(
                 modifier = Modifier
-                    .width(6.dp)
-                    .height(96.dp)
+                    .width(7.dp)
+                    .height(100.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color(0x28FFFFFF)),
                 contentAlignment = Alignment.BottomCenter
@@ -447,7 +563,7 @@ private fun VerticalGlassMeter(
                         .clip(RoundedCornerShape(999.dp))
                         .background(
                             Brush.verticalGradient(
-                                listOf(accentColor, VeloColors.CrimsonAccent)
+                                listOf(accentColor, palette.accentSecondary)
                             )
                         )
                 )

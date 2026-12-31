@@ -177,6 +177,42 @@ object VeloIcons {
         }
     }
 
+    val VolumeOff: ImageVector by lazy {
+        strokeIcon("VolumeOff") {
+            strokePath {
+                moveTo(4f, 9f)
+                horizontalLineTo(8f)
+                lineTo(13f, 5f)
+                verticalLineTo(19f)
+                lineTo(8f, 15f)
+                horizontalLineTo(4f)
+                close()
+                moveTo(16.5f, 9.5f)
+                lineTo(21f, 14f)
+                moveTo(21f, 9.5f)
+                lineTo(16.5f, 14f)
+            }
+        }
+    }
+
+    val Pin: ImageVector by lazy {
+        strokeIcon("Pin") {
+            strokePath {
+                moveTo(12f, 17f)
+                verticalLineTo(22f)
+                moveTo(8f, 4f)
+                horizontalLineTo(16f)
+                lineTo(15f, 10f)
+                lineTo(18f, 13f)
+                verticalLineTo(15f)
+                horizontalLineTo(6f)
+                verticalLineTo(13f)
+                lineTo(9f, 10f)
+                close()
+            }
+        }
+    }
+
     val Timer: ImageVector by lazy {
         strokeIcon("Timer") {
             strokePath {

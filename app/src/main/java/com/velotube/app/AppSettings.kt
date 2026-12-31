@@ -33,6 +33,12 @@ enum class FilterSource(
     )
 }
 
+enum class VeloThemePreset(val label: String, val jsValue: String) {
+    AURORA("Aurora Tím Hồng", "aurora"),
+    CRIMSON("Crimson OLED", "crimson"),
+    OCEAN("Ocean Cyan", "ocean")
+}
+
 enum class VideoQuality(val label: String, val jsValue: String) {
     AUTO("Tự động", "auto"),
     BEST("Cao nhất", "best"),
@@ -76,6 +82,7 @@ data class VeloSettings(
     val adBlockEnabled: Boolean = true,
     val filterSource: FilterSource = FilterSource.COMBINED,
     val cinematicGlassTheme: Boolean = true,
+    val themePreset: VeloThemePreset = VeloThemePreset.AURORA,
     val hideShorts: Boolean = false,
     val hideBanners: Boolean = true,
     val backgroundPlay: Boolean = true,
@@ -91,6 +98,8 @@ class SettingsStore(context: Context) {
     fun load(): VeloSettings {
         val sourceName = prefs.getString("filter_source", FilterSource.COMBINED.name)
         val source = FilterSource.entries.firstOrNull { it.name == sourceName } ?: FilterSource.COMBINED
+        val presetName = prefs.getString("theme_preset", VeloThemePreset.AURORA.name)
+        val preset = VeloThemePreset.entries.firstOrNull { it.name == presetName } ?: VeloThemePreset.AURORA
         val aspectName = prefs.getString("aspect_ratio", AspectRatioMode.FIT.name)
         val aspect = AspectRatioMode.entries.firstOrNull { it.name == aspectName } ?: AspectRatioMode.FIT
         val qualityName = prefs.getString("video_quality", VideoQuality.Q_1080P.name)
@@ -99,6 +108,7 @@ class SettingsStore(context: Context) {
             adBlockEnabled = prefs.getBoolean("ad_block", true),
             filterSource = source,
             cinematicGlassTheme = prefs.getBoolean("cinematic_glass", true),
+            themePreset = preset,
             hideShorts = prefs.getBoolean("hide_shorts_v2", false),
             hideBanners = prefs.getBoolean("hide_banners", true),
             backgroundPlay = prefs.getBoolean("bg_play", true),
@@ -114,6 +124,7 @@ class SettingsStore(context: Context) {
             .putBoolean("ad_block", settings.adBlockEnabled)
             .putString("filter_source", settings.filterSource.name)
             .putBoolean("cinematic_glass", settings.cinematicGlassTheme)
+            .putString("theme_preset", settings.themePreset.name)
             .putBoolean("hide_shorts_v2", settings.hideShorts)
             .putBoolean("hide_banners", settings.hideBanners)
             .putBoolean("bg_play", settings.backgroundPlay)
