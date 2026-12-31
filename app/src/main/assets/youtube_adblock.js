@@ -422,9 +422,9 @@
       var visible = false;
       if (overlay) {
         var cs = window.getComputedStyle ? window.getComputedStyle(overlay) : null;
-        var opacityOk = !cs || parseFloat(cs.opacity || '1') > 0.05;
         var displayOk = !cs || (cs.display !== 'none' && cs.visibility !== 'hidden');
-        visible = overlay.classList.contains('fadein') && !overlay.classList.contains('fadeout') && opacityOk && displayOk;
+        var ariaHidden = overlay.getAttribute('aria-hidden') === 'true';
+        visible = overlay.classList.contains('fadein') && !overlay.classList.contains('fadeout') && displayOk && !ariaHidden;
       } else if (player) {
         visible = !player.classList.contains('ytp-autohide') && !player.classList.contains('ytp-autohide-active');
       }
@@ -453,7 +453,7 @@
       controlsObserver = new MutationObserver(function () {
         checkAndSyncControlsVisibility();
       });
-      controlsObserver.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+      controlsObserver.observe(overlay, { attributes: true, attributeFilter: ['class', 'style', 'aria-hidden'] });
     }
     checkAndSyncControlsVisibility();
   }

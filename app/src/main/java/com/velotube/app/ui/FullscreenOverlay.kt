@@ -4,17 +4,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,15 +48,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -64,7 +63,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,8 +73,6 @@ import com.velotube.app.AspectRatioMode
 import com.velotube.app.SleepTimerOption
 import com.velotube.app.VideoQuality
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -88,12 +87,13 @@ fun formatCountdown(seconds: Long): String {
 private enum class ActiveMeter { NONE, BRIGHTNESS, VOLUME }
 
 /**
- * Messenger / Zalo style floating bubble popup for Fullscreen video (v1.3.2):
- * - Floating translucent bubble snaps cleanly to left or right edge and can be dragged freely.
- * - Tap bubble once -> opens vertical controls popup and keeps it open while you adjust
- *   Brightness, Volume (tap/hold +/- or 1-tap Mute), Quality, Aspect Ratio, and Sleep Timer.
- * - Tap bubble a second time -> immediately closes the popup back into the quiet edge bubble.
- * - Left/right edge vertical swipe gestures continue working smoothly when popup is closed.
+ * Clean-screen Fullscreen Cinema Overlay with Messenger/Zalo-style floating toggle bubble
+ * and iOS Control Center / HyperOS style vertical drag sliders (v1.3.3):
+ * - Clean watching screen: bubble is completely hidden whenever YouTube controls are hidden.
+ * - Tap video to show controls -> bubble appears; tap bubble once -> opens the sleek Control Center
+ *   popup with big vertical Brightness & Volume drag sliders and keeps it open until tapped again.
+ * - Tap bubble a second time -> closes popup (and returns to a 100% clean screen if controls hid).
+ * - Bubble can also be dragged smoothly to snap to either left or right screen edge.
  */
 @Composable
 fun FullscreenCinemaOverlay(
@@ -105,9 +105,9 @@ fun FullscreenCinemaOverlay(
     sleepTimerOption: SleepTimerOption,
     sleepRemainingSec: Long,
     onSetBrightness: (Float) -> Unit,
-    onAdjustBrightness: (Float) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onAdjustBrightness: (Float) -> Unit,
     onSetVolume: (Float) -> Unit,
-    onAdjustVolume: (Int) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onAdjustVolume: (Int) -> Unit,
     onCycleQuality: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onCycleSleepTimer: () -> Unit,
@@ -137,11 +137,11 @@ fun FullscreenCinemaOverlay(
     ) {
         val containerW = with(density) { maxWidth.toPx() }
         val containerH = with(density) { maxHeight.toPx() }
-        val bubbleSizeDp = 44.dp
-        val panelWidthDp = 56.dp
-        val edgeMarginPx = with(density) { 10.dp.toPx() }
-        val topMarginPx = with(density) { 10.dp.toPx() }
-        val gapPx = with(density) { 6.dp.toPx() }
+        val bubbleSizeDp = 42.dp
+        val panelWidthDp = 166.dp
+        val edgeMarginPx = with(density) { 12.dp.toPx() }
+        val topMarginPx = with(density) { 12.dp.toPx() }
+        val gapPx = with(density) { 8.dp.toPx() }
         val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }
         val panelWidthPx = with(density) { panelWidthDp.toPx() }
 
@@ -163,17 +163,10 @@ fun FullscreenCinemaOverlay(
         )
         val effectiveBubbleX = if (isDraggingBubble) dragX else snappedX
 
-        // Idle bubble fades softly so it never distracts while watching, brightens on controls/open
-        val bubbleAlpha by animateFloatAsState(
-            targetValue = when {
-                isPopupExpanded || isDraggingBubble -> 1f
-                playerControlsVisible -> 0.92f
-                else -> 0.42f
-            },
-            label = "bubbleAlpha"
-        )
+        // Bubble is 100% hidden on clean screen; appears only with player controls, drag, or open popup
+        val showBubble = playerControlsVisible || isPopupExpanded || isDraggingBubble
 
-        // Left edge vertical swipe strip -> Brightness (when popup is closed)
+        // Left & right edge vertical swipe strips remain active when popup is closed
         if (!isPopupExpanded) {
             Box(
                 modifier = Modifier
@@ -199,7 +192,6 @@ fun FullscreenCinemaOverlay(
                     }
             )
 
-            // Right edge vertical swipe strip -> Volume (when popup is closed)
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -225,14 +217,14 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Floating vertical meter for Brightness
+        // Edge-swipe meters (only shown when swiping edges while popup is closed)
         AnimatedVisibility(
-            visible = activeMeter == ActiveMeter.BRIGHTNESS,
+            visible = !isPopupExpanded && activeMeter == ActiveMeter.BRIGHTNESS,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = if (isPopupExpanded && !isOnRightEdge) 76.dp else 20.dp)
+                .padding(start = 20.dp)
         ) {
             VerticalGlassMeter(
                 icon = VeloIcons.Brightness,
@@ -242,14 +234,13 @@ fun FullscreenCinemaOverlay(
             )
         }
 
-        // Floating vertical meter for Volume
         AnimatedVisibility(
-            visible = activeMeter == ActiveMeter.VOLUME,
+            visible = !isPopupExpanded && activeMeter == ActiveMeter.VOLUME,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = if (isPopupExpanded && isOnRightEdge) 76.dp else 20.dp)
+                .padding(end = 20.dp)
         ) {
             VerticalGlassMeter(
                 icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
@@ -275,9 +266,8 @@ fun FullscreenCinemaOverlay(
             else -> "Hẹn"
         }
 
-        // Vertical Popup Panel — opens below bubble when in upper half, or above bubble when in lower half.
-        // Stays open indefinitely until the user taps the floating bubble again.
-        val openUpward = (clampedBubbleY + bubbleSizePx / 2f) > (containerH * 0.52f)
+        // Sleek Control Center Popup with vertical Brightness & Volume drag sliders
+        val openUpward = (clampedBubbleY + bubbleSizePx / 2f) > (containerH * 0.55f)
         val panelX = if (isOnRightEdge) {
             (containerW - panelWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
         } else {
@@ -289,8 +279,19 @@ fun FullscreenCinemaOverlay(
             } else {
                 (containerH - (clampedBubbleY + bubbleSizePx + gapPx) - topMarginPx)
             }
-            px.coerceAtLeast(110f).toDp()
+            px.coerceAtLeast(150f).toDp()
         }
+        val pivotX = if (isOnRightEdge) 0.9f else 0.1f
+        val pivotY = if (openUpward) 1f else 0f
+
+        val popupEnter = fadeIn() + scaleIn(
+            initialScale = 0.90f,
+            transformOrigin = TransformOrigin(pivotX, pivotY)
+        )
+        val popupExit = fadeOut() + scaleOut(
+            targetScale = 0.90f,
+            transformOrigin = TransformOrigin(pivotX, pivotY)
+        )
 
         if (openUpward) {
             val bottomOffsetPx = (containerH - clampedBubbleY + gapPx).roundToInt()
@@ -301,10 +302,11 @@ fun FullscreenCinemaOverlay(
             ) {
                 AnimatedVisibility(
                     visible = isPopupExpanded && !isDraggingBubble,
-                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+                    enter = popupEnter,
+                    exit = popupExit
                 ) {
-                    VerticalPopupPanel(
+                    ControlCenterSliderPopup(
+                        width = panelWidthDp,
                         maxHeight = availablePopupHeightDp,
                         brightness = brightness,
                         volume = volume,
@@ -314,11 +316,8 @@ fun FullscreenCinemaOverlay(
                         aspectActive = aspectRatioMode != AspectRatioMode.FIT,
                         timerShort = timerShort,
                         timerActive = sleepTimerOption != SleepTimerOption.OFF,
-                        onAdjustBrightness = { delta ->
-                            onAdjustBrightness(delta)
-                            activeMeter = ActiveMeter.BRIGHTNESS
-                            meterTick++
-                        },
+                        onSetBrightness = onSetBrightness,
+                        onSetVolume = onSetVolume,
                         onToggleMute = {
                             if (volume > 0.01f) {
                                 volumeBeforeMute = volume
@@ -326,13 +325,6 @@ fun FullscreenCinemaOverlay(
                             } else {
                                 onSetVolume(volumeBeforeMute.coerceAtLeast(0.35f))
                             }
-                            activeMeter = ActiveMeter.VOLUME
-                            meterTick++
-                        },
-                        onAdjustVolume = { steps ->
-                            onAdjustVolume(steps)
-                            activeMeter = ActiveMeter.VOLUME
-                            meterTick++
                         },
                         onCycleQuality = onCycleQuality,
                         onCycleAspectRatio = onCycleAspectRatio,
@@ -349,10 +341,11 @@ fun FullscreenCinemaOverlay(
             ) {
                 AnimatedVisibility(
                     visible = isPopupExpanded && !isDraggingBubble,
-                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
+                    enter = popupEnter,
+                    exit = popupExit
                 ) {
-                    VerticalPopupPanel(
+                    ControlCenterSliderPopup(
+                        width = panelWidthDp,
                         maxHeight = availablePopupHeightDp,
                         brightness = brightness,
                         volume = volume,
@@ -362,11 +355,8 @@ fun FullscreenCinemaOverlay(
                         aspectActive = aspectRatioMode != AspectRatioMode.FIT,
                         timerShort = timerShort,
                         timerActive = sleepTimerOption != SleepTimerOption.OFF,
-                        onAdjustBrightness = { delta ->
-                            onAdjustBrightness(delta)
-                            activeMeter = ActiveMeter.BRIGHTNESS
-                            meterTick++
-                        },
+                        onSetBrightness = onSetBrightness,
+                        onSetVolume = onSetVolume,
                         onToggleMute = {
                             if (volume > 0.01f) {
                                 volumeBeforeMute = volume
@@ -374,13 +364,6 @@ fun FullscreenCinemaOverlay(
                             } else {
                                 onSetVolume(volumeBeforeMute.coerceAtLeast(0.35f))
                             }
-                            activeMeter = ActiveMeter.VOLUME
-                            meterTick++
-                        },
-                        onAdjustVolume = { steps ->
-                            onAdjustVolume(steps)
-                            activeMeter = ActiveMeter.VOLUME
-                            meterTick++
                         },
                         onCycleQuality = onCycleQuality,
                         onCycleAspectRatio = onCycleAspectRatio,
@@ -390,7 +373,7 @@ fun FullscreenCinemaOverlay(
             }
         }
 
-        // Messenger / Zalo style draggable floating bubble button
+        // Messenger / Zalo style toggle bubble — completely hidden on clean screen
         val currentRestingX by rememberUpdatedState(restingX)
         val currentMaxX by rememberUpdatedState(maxBubbleX)
         val currentMaxY by rememberUpdatedState(maxBubbleY)
@@ -399,91 +382,102 @@ fun FullscreenCinemaOverlay(
             listOf(palette.accentPrimary, palette.accentSecondary)
         )
 
-        Surface(
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .offset { IntOffset(effectiveBubbleX.roundToInt(), clampedBubbleY.roundToInt()) }
-                .size(bubbleSizeDp)
-                .alpha(bubbleAlpha)
-                .pointerInput(Unit) {
-                    val slop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var totalDx = 0f
-                        var totalDy = 0f
-                        var moved = false
-                        dragX = currentRestingX
-                        bubbleY = bubbleY.coerceIn(topMarginPx, currentMaxY)
+        ) {
+            AnimatedVisibility(
+                visible = showBubble,
+                enter = fadeIn() + scaleIn(initialScale = 0.85f),
+                exit = fadeOut() + scaleOut(targetScale = 0.85f)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .size(bubbleSizeDp)
+                        .pointerInput(Unit) {
+                            val slop = viewConfiguration.touchSlop
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var totalDx = 0f
+                                var totalDy = 0f
+                                var moved = false
+                                dragX = currentRestingX
+                                bubbleY = bubbleY.coerceIn(topMarginPx, currentMaxY)
 
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                break
-                            }
-                            val delta = change.positionChange()
-                            if (delta.x != 0f || delta.y != 0f) {
-                                totalDx += delta.x
-                                totalDy += delta.y
-                                val threshold = if (isPopupExpanded) slop * 1.4f else slop
-                                if (!moved && hypot(totalDx.toDouble(), totalDy.toDouble()) > threshold) {
-                                    moved = true
-                                    isDraggingBubble = true
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val delta = change.positionChange()
+                                    if (delta.x != 0f || delta.y != 0f) {
+                                        totalDx += delta.x
+                                        totalDy += delta.y
+                                        val threshold = if (isPopupExpanded) slop * 1.4f else slop
+                                        if (!moved && hypot(totalDx.toDouble(), totalDy.toDouble()) > threshold) {
+                                            moved = true
+                                            isDraggingBubble = true
+                                        }
+                                        if (moved) {
+                                            change.consume()
+                                            dragX = (dragX + delta.x).coerceIn(edgeMarginPx, currentMaxX)
+                                            bubbleY = (bubbleY + delta.y).coerceIn(topMarginPx, currentMaxY)
+                                        }
+                                    }
                                 }
+
                                 if (moved) {
-                                    change.consume()
-                                    dragX = (dragX + delta.x).coerceIn(edgeMarginPx, currentMaxX)
-                                    bubbleY = (bubbleY + delta.y).coerceIn(topMarginPx, currentMaxY)
+                                    isOnRightEdge = (dragX + bubbleSizePx / 2f) > (currentContainerW / 2f)
+                                    isDraggingBubble = false
+                                } else {
+                                    isPopupExpanded = !isPopupExpanded
                                 }
                             }
                         }
-
-                        if (moved) {
-                            isOnRightEdge = (dragX + bubbleSizePx / 2f) > (currentContainerW / 2f)
-                            isDraggingBubble = false
+                        .semantics {
+                            contentDescription = if (isPopupExpanded) "Đóng bảng chỉnh nổi" else "Mở bảng chỉnh nổi"
+                        },
+                    shape = CircleShape,
+                    color = if (isPopupExpanded) Color.Transparent else palette.glassDock.copy(alpha = 0.88f),
+                    border = BorderStroke(
+                        width = 1.2.dp,
+                        brush = if (isPopupExpanded) {
+                            Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x33FFFFFF)))
                         } else {
-                            // Crisp single tap: toggle popup open/closed (stays open until tapped again)
-                            isPopupExpanded = !isPopupExpanded
+                            bubbleBrush
                         }
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isPopupExpanded) Modifier.background(bubbleBrush)
+                                else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPopupExpanded) VeloIcons.Close else VeloIcons.Sliders,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
-                .semantics {
-                    contentDescription = if (isPopupExpanded) "Đóng bảng điều khiển nổi" else "Mở bảng điều khiển nổi"
-                },
-            shape = CircleShape,
-            color = if (isPopupExpanded) Color.Transparent else palette.glassDock.copy(alpha = 0.90f),
-            border = BorderStroke(
-                width = 1.2.dp,
-                brush = if (isPopupExpanded) {
-                    Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x33FFFFFF)))
-                } else {
-                    bubbleBrush
-                }
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (isPopupExpanded) Modifier.background(bubbleBrush)
-                        else Modifier
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isPopupExpanded) VeloIcons.Close else VeloIcons.Sliders,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp)
-                )
             }
         }
     }
 }
 
+/**
+ * Modern iOS Control Center / HyperOS style glass popup featuring two tall vertical drag sliders
+ * for Brightness & Volume plus a compact 3-chip quick bar underneath.
+ */
 @Composable
-private fun VerticalPopupPanel(
-    maxHeight: androidx.compose.ui.unit.Dp,
+private fun ControlCenterSliderPopup(
+    width: Dp,
+    maxHeight: Dp,
     brightness: Float,
     volume: Float,
     qualityShort: String,
@@ -492,28 +486,34 @@ private fun VerticalPopupPanel(
     aspectActive: Boolean,
     timerShort: String,
     timerActive: Boolean,
-    onAdjustBrightness: (Float) -> Unit,
+    onSetBrightness: (Float) -> Unit,
+    onSetVolume: (Float) -> Unit,
     onToggleMute: () -> Unit,
-    onAdjustVolume: (Int) -> Unit,
     onCycleQuality: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onCycleSleepTimer: () -> Unit
 ) {
     val palette = LocalVeloPalette.current
+    val brightnessBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFDE68A), Color(0xFFF59E0B))
+    )
+    val volumeBrush = Brush.verticalGradient(
+        listOf(palette.accentHighlight, palette.accentPrimary, palette.accentSecondary)
+    )
 
     Surface(
         modifier = Modifier
-            .width(56.dp)
+            .width(width)
             .heightIn(max = maxHeight),
         shape = RoundedCornerShape(24.dp),
         color = palette.glassDock.copy(alpha = 0.93f),
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.verticalGradient(
+            brush = Brush.linearGradient(
                 listOf(
-                    palette.accentPrimary.copy(alpha = 0.60f),
-                    palette.accentSecondary.copy(alpha = 0.50f),
-                    Color(0x33FFFFFF)
+                    Color(0x40FFFFFF),
+                    palette.accentPrimary.copy(alpha = 0.42f),
+                    Color(0x20FFFFFF)
                 )
             )
         )
@@ -522,187 +522,219 @@ private fun VerticalPopupPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Brightness vertical stepper (+ / value / -)
-            VerticalRepeatableStepper(
-                icon = VeloIcons.Brightness,
-                iconTint = VeloColors.AmberWarn,
-                valueText = "${(brightness * 100f).roundToInt()}%",
-                incrementDesc = "Tăng độ sáng",
-                decrementDesc = "Giảm độ sáng",
-                onCenterClick = {},
-                onIncrement = { onAdjustBrightness(0.08f) },
-                onDecrement = { onAdjustBrightness(-0.08f) }
+            // Side-by-side tall vertical liquid drag sliders (Brightness & Volume)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.Top
+            ) {
+                VerticalLiquidSlider(
+                    value = brightness,
+                    minValue = 0.05f,
+                    icon = VeloIcons.Brightness,
+                    label = "${(brightness * 100f).roundToInt()}%",
+                    contentDesc = "Kéo chỉnh độ sáng",
+                    fillBrush = brightnessBrush,
+                    onValueChange = onSetBrightness,
+                    onLabelClick = null,
+                    modifier = Modifier.weight(1f)
+                )
+                VerticalLiquidSlider(
+                    value = volume,
+                    minValue = 0f,
+                    icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
+                    label = if (volume <= 0.001f) "Tắt" else "${(volume * 100f).roundToInt()}%",
+                    contentDesc = "Kéo chỉnh âm lượng",
+                    fillBrush = volumeBrush,
+                    onValueChange = onSetVolume,
+                    onLabelClick = onToggleMute,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x1FFFFFFF))
             )
 
-            VerticalRailDivider()
-
-            // Volume vertical stepper (+ / value with 1-tap Mute / -)
-            VerticalRepeatableStepper(
-                icon = if (volume <= 0.001f) VeloIcons.VolumeOff else VeloIcons.Volume,
-                iconTint = if (volume <= 0.001f) VeloColors.TextMuted else palette.accentHighlight,
-                valueText = "${(volume * 100f).roundToInt()}%",
-                incrementDesc = "Tăng âm lượng",
-                decrementDesc = "Giảm âm lượng",
-                onCenterClick = onToggleMute,
-                onIncrement = { onAdjustVolume(1) },
-                onDecrement = { onAdjustVolume(-1) }
-            )
-
-            VerticalRailDivider()
-
-            VerticalRailToggle(
-                icon = VeloIcons.Quality,
-                label = qualityShort,
-                contentDesc = "Độ phân giải $qualityShort",
-                tint = if (qualityActive) palette.accentHighlight else VeloColors.TextPrimary,
-                onClick = onCycleQuality
-            )
-
-            VerticalRailToggle(
-                icon = VeloIcons.AspectRatio,
-                label = aspectShort,
-                contentDesc = "Tỉ lệ $aspectShort",
-                tint = if (aspectActive) palette.accentHighlight else VeloColors.TextPrimary,
-                onClick = onCycleAspectRatio
-            )
-
-            VerticalRailToggle(
-                icon = VeloIcons.Timer,
-                label = timerShort,
-                contentDesc = "Hẹn giờ tắt",
-                tint = if (timerActive) VeloColors.AmberWarn else VeloColors.TextPrimary,
-                onClick = onCycleSleepTimer
-            )
+            // Compact bottom quick-action chips (Quality, Aspect Ratio, Sleep Timer)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                QuickPopupChip(
+                    icon = VeloIcons.Quality,
+                    label = qualityShort,
+                    active = qualityActive,
+                    activeColor = palette.accentHighlight,
+                    onClick = onCycleQuality,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickPopupChip(
+                    icon = VeloIcons.AspectRatio,
+                    label = aspectShort,
+                    active = aspectActive,
+                    activeColor = palette.accentHighlight,
+                    onClick = onCycleAspectRatio,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickPopupChip(
+                    icon = VeloIcons.Timer,
+                    label = timerShort,
+                    active = timerActive,
+                    activeColor = VeloColors.AmberWarn,
+                    onClick = onCycleSleepTimer,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun VerticalRailDivider() {
-    Box(
-        modifier = Modifier
-            .padding(vertical = 3.dp)
-            .width(28.dp)
-            .height(1.dp)
-            .background(Color(0x28FFFFFF))
-    )
-}
-
-@Composable
-private fun VerticalRepeatableStepper(
-    icon: ImageVector,
-    iconTint: Color,
-    valueText: String,
-    incrementDesc: String,
-    decrementDesc: String,
-    onCenterClick: () -> Unit,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HoldRepeatableRailButton(
-            icon = VeloIcons.Plus,
-            contentDesc = incrementDesc,
-            onTrigger = onIncrement
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onCenterClick),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(12.dp)
-            )
-            Spacer(Modifier.width(2.dp))
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = VeloColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
-        }
-        HoldRepeatableRailButton(
-            icon = VeloIcons.Minus,
-            contentDesc = decrementDesc,
-            onTrigger = onDecrement
-        )
     }
 }
 
 /**
- * Full-width rail stepper button supporting crisp single taps and press-and-hold auto-repeat.
+ * Tactile vertical liquid glass slider (tap anywhere or drag smoothly up/down).
  */
 @Composable
-private fun HoldRepeatableRailButton(
+private fun VerticalLiquidSlider(
+    value: Float,
+    minValue: Float,
     icon: ImageVector,
+    label: String,
     contentDesc: String,
-    onTrigger: () -> Unit
+    fillBrush: Brush,
+    onValueChange: (Float) -> Unit,
+    onLabelClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
-    val currentOnTrigger by rememberUpdatedState(onTrigger)
-    val scope = rememberCoroutineScope()
-    var pressed by remember { mutableStateOf(false) }
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val clamped = value.coerceIn(minValue, 1f)
+    val iconOnFill = clamped >= 0.24f
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(28.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (pressed) Color(0x33FFFFFF) else Color.Transparent)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    currentOnTrigger()
-                    val repeatJob = scope.launch {
-                        delay(300L)
-                        while (isActive) {
-                            currentOnTrigger()
-                            delay(110L)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(142.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0x1EFFFFFF))
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(18.dp))
+                .pointerInput(minValue) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun applyAt(yPx: Float) {
+                            val h = size.height.coerceAtLeast(1).toFloat()
+                            val fraction = (1f - (yPx / h)).coerceIn(minValue, 1f)
+                            currentOnValueChange(fraction)
+                        }
+                        down.consume()
+                        applyAt(down.position.y)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            applyAt(change.position.y)
                         }
                     }
-                    waitForUpOrCancellation()
-                    repeatJob.cancel()
-                    pressed = false
+                }
+                .semantics { contentDescription = contentDesc }
+        ) {
+            // Liquid fill rising smoothly from the bottom
+            if (clamped > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(clamped)
+                        .background(fillBrush)
+                ) {
+                    // Subtle grip bar near the top of the liquid fill
+                    if (clamped >= 0.16f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 7.dp)
+                                .width(20.dp)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x55FFFFFF))
+                        )
+                    }
                 }
             }
-            .semantics { contentDescription = contentDesc },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (pressed) Color.White else VeloColors.TextSecondary,
-            modifier = Modifier.size(15.dp)
-        )
+
+            // Adaptive-contrast icon anchored cleanly near the bottom of the capsule
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (iconOnFill) Color(0xFF0A0C16) else Color(0xEBFFFFFF),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 11.dp)
+                    .size(19.dp)
+            )
+        }
+
+        // Percentage / 1-tap Mute pill below the slider
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .then(
+                    if (onLabelClick != null) {
+                        Modifier
+                            .background(Color(0x18FFFFFF))
+                            .clickable(role = Role.Button, onClick = onLabelClick)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    } else {
+                        Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = VeloColors.TextPrimary,
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
-private fun VerticalRailToggle(
+private fun QuickPopupChip(
     icon: ImageVector,
     label: String,
-    contentDesc: String,
-    tint: Color,
-    onClick: () -> Unit
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val bg = if (active) activeColor.copy(alpha = 0.18f) else Color(0x14FFFFFF)
+    val border = if (active) activeColor.copy(alpha = 0.45f) else Color(0x1FFFFFFF)
+    val tint = if (active) activeColor else VeloColors.TextSecondary
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = contentDesc }
-            .padding(vertical = 5.dp, horizontal = 2.dp),
+            .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -710,11 +742,14 @@ private fun VerticalRailToggle(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(13.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.5.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+            ),
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Clip
